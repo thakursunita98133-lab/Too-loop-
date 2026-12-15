@@ -1,5 +1,6 @@
 export type PaidPlanId = 'plan_99' | 'plan_199' | 'plan_299' | 'plan_350' | 'plan_849';
 export type SubscriptionPlanId = 'free' | PaidPlanId;
+export type PaymentMethod = 'upi' | 'bank_transfer' | 'payment_link';
 
 export interface SubscriptionPlan {
   id: PaidPlanId;
@@ -18,6 +19,10 @@ export interface MonetizationConfig {
   freeVideoLimit: number;
   upiId: string;
   merchantName: string;
+  bankAccountHolder: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankIfscCode: string;
   paymentLink: string;
   supportContact: string;
   plans: SubscriptionPlan[];
@@ -27,6 +32,7 @@ export interface MonetizationConfig {
 export interface UserAccount {
   uid: string;
   email: string;
+  phoneNumber: string;
   displayName: string;
   planId: SubscriptionPlanId;
   freeExportsUsed: number;
@@ -45,12 +51,13 @@ export interface PaymentOrder {
   id: string;
   uid: string;
   userEmail: string;
+  userPhone: string;
   userName: string;
   planId: PaidPlanId;
   planName: string;
   amountInr: number;
   utrReference: string;
-  paymentMethod: 'upi' | 'payment_link';
+  paymentMethod: PaymentMethod;
   status: PaymentOrderStatus;
   adminNote: string;
   createdAtMs: number;

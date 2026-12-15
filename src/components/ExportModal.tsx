@@ -23,7 +23,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
     config,
     eligibility,
     authError,
-    signInWithGoogle,
+    openAuthModal,
     recordVideoExportUsage,
   } = useAuth();
 
@@ -174,11 +174,11 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
                 </button>
                 <button
                   type="button"
-                  onClick={() => void signInWithGoogle()}
+                  onClick={openAuthModal}
                   className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" aria-hidden="true" />
-                  <span>Sign in with Google</span>
+                  <span>Sign In (Email / Phone / Google)</span>
                 </button>
               </div>
             </div>
@@ -204,7 +204,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
                 <p className="text-xs text-slate-400 leading-relaxed">
                   {eligibility.isExpiredPaid
                     ? 'Your previous plan validity has ended. Renew or pick a new plan to continue exporting unlimited-length cartoon videos.'
-                    : `You have used all ${config.freeVideoLimit} free video exports on ${account.email}. Upgrade to a subscription plan starting at ₹99 to keep exporting.`}
+                    : `You have used all ${config.freeVideoLimit} free video exports on ${account.email || account.phoneNumber || account.displayName}. Upgrade to a subscription plan starting at ₹99 to keep exporting.`}
                 </p>
                 <p className="text-xs text-slate-300 font-mono-tabular pt-1">
                   Available plans: ₹99 · ₹199 · ₹299 · ₹350 · ₹849

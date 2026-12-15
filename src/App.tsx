@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { AuthModal } from './components/AuthModal';
 import { ExportModal } from './components/ExportModal';
 import { LeftPanel } from './components/LeftPanel';
 import { PlansView } from './components/PlansView';
@@ -480,6 +481,8 @@ export default function App() {
           }}
         />
       )}
+
+      <AuthModal />
     </div>
   );
 }

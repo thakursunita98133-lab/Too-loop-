@@ -93,6 +93,10 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
   freeVideoLimit: 3,
   upiId: '',
   merchantName: 'ToonCraft Studio',
+  bankAccountHolder: '',
+  bankName: '',
+  bankAccountNumber: '',
+  bankIfscCode: '',
   paymentLink: '',
   supportContact: OWNER_ADMIN_EMAIL,
   plans: DEFAULT_PLANS,
@@ -246,6 +250,9 @@ export function computeEarningsSummary(
 
 const UTR_PATTERN = /^[a-zA-Z0-9_\-]{4,64}$/;
 const UPI_PATTERN = /^[a-zA-Z0-9._\-@]{3,120}$/;
+const BANK_ACCOUNT_PATTERN = /^[0-9]{6,24}$/;
+const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function validateUtrReference(utr: string): { valid: boolean; error?: string; clean: string } {
   const clean = utr.trim();
@@ -265,6 +272,67 @@ export function validateUpiId(upiId: string): boolean {
   const clean = upiId.trim();
   if (!clean) return true; // optional until configured
   return UPI_PATTERN.test(clean) && clean.includes('@');
+}
+
+export function validateBankAccountNumber(accountNumber: string): boolean {
+  const clean = accountNumber.trim();
+  if (!clean) return true;
+  return BANK_ACCOUNT_PATTERN.test(clean);
+}
+
+export function validateIfscCode(ifsc: string): boolean {
+  const clean = ifsc.trim().toUpperCase();
+  if (!clean) return true;
+  return IFSC_PATTERN.test(clean);
+}
+
+export function hasConfiguredBankDetails(config: MonetizationConfig): boolean {
+  return Boolean(
+    config.bankAccountHolder.trim() &&
+      config.bankAccountNumber.trim() &&
+      config.bankIfscCode.trim()
+  );
+}
+
+export function validateEmailInput(email: string): boolean {
+  const clean = email.trim();
+  return clean.length >= 5 && clean.length <= 180 && EMAIL_PATTERN.test(clean);
+}
+
+/**
+ * Normalizes a 10-digit Indian mobile number (default +91) or full E.164 phone number.
+ */
+export function normalizeIndianPhoneNumber(raw: string): {
+  valid: boolean;
+  e164: string;
+  error?: string;
+} {
+  const stripped = raw.replace(/[\s\-()]/g, '').trim();
+  if (!stripped) {
+    return { valid: false, e164: '', error: 'Please enter your phone number.' };
+  }
+  if (stripped.startsWith('+')) {
+    if (/^\+[1-9][0-9]{7,14}$/.test(stripped)) {
+      return { valid: true, e164: stripped };
+    }
+    return {
+      valid: false,
+      e164: '',
+      error: 'Enter a valid phone number with country code (e.g. +919876543210).',
+    };
+  }
+  const digits = stripped.replace(/^0+/, '');
+  if (/^[6-9][0-9]{9}$/.test(digits)) {
+    return { valid: true, e164: `+91${digits}` };
+  }
+  if (/^91[6-9][0-9]{9}$/.test(digits)) {
+    return { valid: true, e164: `+${digits}` };
+  }
+  return {
+    valid: false,
+    e164: '',
+    error: 'Enter a valid 10-digit Indian mobile number (or include country code like +91...).',
+  };
 }
 
 export function buildUpiPaymentUri(

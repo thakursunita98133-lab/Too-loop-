@@ -22,6 +22,7 @@ import {
 import type {
   ExportEligibility,
   MonetizationConfig,
+  PaymentMethod,
   PaymentOrder,
   SubscriptionPlan,
   SubscriptionPlanId,
@@ -56,6 +57,12 @@ export async function fetchMonetizationConfig(): Promise<MonetizationConfig> {
         typeof data.merchantName === 'string' && data.merchantName.trim()
           ? data.merchantName
           : DEFAULT_MONETIZATION_CONFIG.merchantName,
+      bankAccountHolder:
+        typeof data.bankAccountHolder === 'string' ? data.bankAccountHolder : '',
+      bankName: typeof data.bankName === 'string' ? data.bankName : '',
+      bankAccountNumber:
+        typeof data.bankAccountNumber === 'string' ? data.bankAccountNumber : '',
+      bankIfscCode: typeof data.bankIfscCode === 'string' ? data.bankIfscCode : '',
       paymentLink: typeof data.paymentLink === 'string' ? data.paymentLink : '',
       supportContact:
         typeof data.supportContact === 'string'
@@ -80,6 +87,10 @@ export async function saveMonetizationConfig(config: MonetizationConfig): Promis
     freeVideoLimit: Math.max(0, Math.min(100, Math.round(config.freeVideoLimit))),
     upiId: config.upiId.trim().slice(0, 120),
     merchantName: (config.merchantName.trim() || 'ToonCraft Studio').slice(0, 80),
+    bankAccountHolder: config.bankAccountHolder.trim().slice(0, 100),
+    bankName: config.bankName.trim().slice(0, 100),
+    bankAccountNumber: config.bankAccountNumber.replace(/\s+/g, '').slice(0, 24),
+    bankIfscCode: config.bankIfscCode.trim().toUpperCase().slice(0, 11),
     paymentLink: cleanLink.slice(0, 240),
     supportContact: config.supportContact.trim().slice(0, 120),
     plans: config.plans.slice(0, 10).map((p) => ({
@@ -105,12 +116,31 @@ export async function ensureUserAccount(user: User): Promise<UserAccount> {
   try {
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      return snap.data() as UserAccount;
+      const data = snap.data() as Partial<UserAccount>;
+      return {
+        uid: data.uid ?? user.uid,
+        email: data.email ?? '',
+        phoneNumber: data.phoneNumber ?? '',
+        displayName: data.displayName ?? 'Creator',
+        planId: data.planId ?? 'free',
+        freeExportsUsed: data.freeExportsUsed ?? 0,
+        paidExportsRemaining: data.paidExportsRemaining ?? 0,
+        totalExports: data.totalExports ?? 0,
+        subscriptionExpiresAt: data.subscriptionExpiresAt ?? 0,
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      };
     }
+    const fallbackName =
+      user.displayName ||
+      user.email?.split('@')[0] ||
+      user.phoneNumber ||
+      'Creator';
     const newAccount = {
       uid: user.uid,
       email: (user.email ?? '').slice(0, 180),
-      displayName: (user.displayName ?? user.email?.split('@')[0] ?? 'Creator').slice(0, 80),
+      phoneNumber: (user.phoneNumber ?? '').slice(0, 20),
+      displayName: fallbackName.slice(0, 80),
       planId: 'free' as const,
       freeExportsUsed: 0,
       paidExportsRemaining: 0,
@@ -173,7 +203,7 @@ export async function submitPaymentOrder(
   user: User,
   plan: SubscriptionPlan,
   utrReference: string,
-  paymentMethod: 'upi' | 'payment_link'
+  paymentMethod: PaymentMethod
 ): Promise<PaymentOrder> {
   const validation = validateUtrReference(utrReference);
   if (!validation.valid) {
@@ -182,10 +212,13 @@ export async function submitPaymentOrder(
 
   const orderId = `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const path = `paymentOrders/${orderId}`;
+  const fallbackName =
+    user.displayName || user.email?.split('@')[0] || user.phoneNumber || 'Creator';
   const payload = {
     uid: user.uid,
     userEmail: (user.email ?? '').slice(0, 180),
-    userName: (user.displayName ?? user.email?.split('@')[0] ?? 'Creator').slice(0, 80),
+    userPhone: (user.phoneNumber ?? '').slice(0, 20),
+    userName: fallbackName.slice(0, 80),
     planId: plan.id,
     planName: plan.name.slice(0, 60),
     amountInr: Math.round(plan.priceInr),
@@ -204,6 +237,7 @@ export async function submitPaymentOrder(
       id: orderId,
       uid: payload.uid,
       userEmail: payload.userEmail,
+      userPhone: payload.userPhone,
       userName: payload.userName,
       planId: payload.planId,
       planName: payload.planName,
@@ -235,8 +269,9 @@ export async function fetchUserOrders(uid: string): Promise<PaymentOrder[]> {
         return {
           id: d.id,
           uid: data.uid,
-          userEmail: data.userEmail,
-          userName: data.userName,
+          userEmail: data.userEmail ?? '',
+          userPhone: data.userPhone ?? '',
+          userName: data.userName ?? 'Creator',
           planId: data.planId,
           planName: data.planName,
           amountInr: data.amountInr,
@@ -268,8 +303,9 @@ export async function fetchAllOrdersAdmin(): Promise<PaymentOrder[]> {
       return {
         id: d.id,
         uid: data.uid,
-        userEmail: data.userEmail,
-        userName: data.userName,
+        userEmail: data.userEmail ?? '',
+        userPhone: data.userPhone ?? '',
+        userName: data.userName ?? 'Creator',
         planId: data.planId,
         planName: data.planName,
         amountInr: data.amountInr,
@@ -291,7 +327,22 @@ export async function fetchAllUsersAdmin(): Promise<UserAccount[]> {
   try {
     const q = query(collection(db, 'users'), limit(150));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as UserAccount);
+    return snap.docs.map((d) => {
+      const data = d.data() as Partial<UserAccount>;
+      return {
+        uid: data.uid ?? d.id,
+        email: data.email ?? '',
+        phoneNumber: data.phoneNumber ?? '',
+        displayName: data.displayName ?? 'Creator',
+        planId: data.planId ?? 'free',
+        freeExportsUsed: data.freeExportsUsed ?? 0,
+        paidExportsRemaining: data.paidExportsRemaining ?? 0,
+        totalExports: data.totalExports ?? 0,
+        subscriptionExpiresAt: data.subscriptionExpiresAt ?? 0,
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      };
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }

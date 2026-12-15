@@ -6,7 +6,11 @@ import {
   DEFAULT_MONETIZATION_CONFIG,
   DEFAULT_PLANS,
   evaluateExportEligibility,
+  normalizeIndianPhoneNumber,
   sanitizeExternalPaymentUrl,
+  validateBankAccountNumber,
+  validateEmailInput,
+  validateIfscCode,
   validateUpiId,
   validateUtrReference,
 } from './monetization';
@@ -24,6 +28,7 @@ test('evaluateExportEligibility grants free videos up to freeVideoLimit then loc
   const freeUser: UserAccount = {
     uid: 'u1',
     email: 'creator@example.com',
+    phoneNumber: '',
     displayName: 'Creator',
     planId: 'free',
     freeExportsUsed: 0,
@@ -51,7 +56,8 @@ test('evaluateExportEligibility unlocks paid credit plans and unlimited plans an
   const now = 1_750_000_000_000;
   const paidCreditUser: UserAccount = {
     uid: 'u2',
-    email: 'starter@example.com',
+    email: '',
+    phoneNumber: '+919876543210',
     displayName: 'Starter',
     planId: 'plan_99',
     freeExportsUsed: 3,
@@ -90,6 +96,7 @@ test('computeEarningsSummary aggregates confirmed and pending INR revenue accura
       id: 'o1',
       uid: 'u1',
       userEmail: 'a@test.com',
+      userPhone: '',
       userName: 'A',
       planId: 'plan_299',
       planName: 'Pro Studio',
@@ -104,13 +111,14 @@ test('computeEarningsSummary aggregates confirmed and pending INR revenue accura
     {
       id: 'o2',
       uid: 'u2',
-      userEmail: 'b@test.com',
+      userEmail: '',
+      userPhone: '+919876543210',
       userName: 'B',
       planId: 'plan_849',
       planName: 'Annual Empire',
       amountInr: 849,
       utrReference: 'UTR789012',
-      paymentMethod: 'upi',
+      paymentMethod: 'bank_transfer',
       status: 'pending',
       adminNote: '',
       createdAtMs: now - 500,
@@ -120,6 +128,7 @@ test('computeEarningsSummary aggregates confirmed and pending INR revenue accura
       id: 'o3',
       uid: 'u3',
       userEmail: 'c@test.com',
+      userPhone: '',
       userName: 'C',
       planId: 'plan_99',
       planName: 'Starter Pack',
@@ -136,6 +145,7 @@ test('computeEarningsSummary aggregates confirmed and pending INR revenue accura
     {
       uid: 'u1',
       email: 'a@test.com',
+      phoneNumber: '',
       displayName: 'A',
       planId: 'plan_299',
       freeExportsUsed: 3,
@@ -155,13 +165,34 @@ test('computeEarningsSummary aggregates confirmed and pending INR revenue accura
   assert.equal(summary.revenueByPlan.plan_299, 299);
 });
 
-test('UTR, UPI, and external payment link validators reject unsafe inputs', () => {
+test('UTR, UPI, Bank, IFSC, Phone, Email, and payment link validators reject unsafe inputs', () => {
   assert.equal(validateUtrReference('412398765432').valid, true);
   assert.equal(validateUtrReference('ab').valid, false);
   assert.equal(validateUtrReference('bad utr with spaces!').valid, false);
 
   assert.equal(validateUpiId('studio@okaxis'), true);
   assert.equal(validateUpiId('not-a-upi'), false);
+
+  assert.equal(validateBankAccountNumber('123456789012'), true);
+  assert.equal(validateBankAccountNumber('123'), false);
+  assert.equal(validateBankAccountNumber('1234-ABCD'), false);
+
+  assert.equal(validateIfscCode('SBIN0001234'), true);
+  assert.equal(validateIfscCode('hdfc0000123'), true);
+  assert.equal(validateIfscCode('INVALID123'), false);
+
+  assert.equal(validateEmailInput('creator@gmail.com'), true);
+  assert.equal(validateEmailInput('bad-email'), false);
+
+  assert.deepEqual(normalizeIndianPhoneNumber('9876543210'), {
+    valid: true,
+    e164: '+919876543210',
+  });
+  assert.deepEqual(normalizeIndianPhoneNumber('+91 98765-43210'), {
+    valid: true,
+    e164: '+919876543210',
+  });
+  assert.equal(normalizeIndianPhoneNumber('12345').valid, false);
 
   const uri = buildUpiPaymentUri('studio@okaxis', 'ToonCraft', 350, 'Super Creator');
   assert.ok(uri?.startsWith('upi://pay?'));

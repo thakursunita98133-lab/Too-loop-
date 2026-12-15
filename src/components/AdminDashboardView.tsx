@@ -14,6 +14,8 @@ import {
   getPlanById,
   OWNER_ADMIN_EMAIL,
   sanitizeExternalPaymentUrl,
+  validateBankAccountNumber,
+  validateIfscCode,
   validateUpiId,
 } from '../engine/monetization';
 import {
@@ -99,6 +101,7 @@ export function AdminDashboardView() {
     return users.filter(
       (u) =>
         u.email.toLowerCase().includes(q) ||
+        u.phoneNumber.toLowerCase().includes(q) ||
         u.displayName.toLowerCase().includes(q) ||
         u.planId.toLowerCase().includes(q)
     );
@@ -114,7 +117,7 @@ export function AdminDashboardView() {
       await Promise.all([loadAdminData(), refreshAccount()]);
       setFeedback({
         type: 'success',
-        text: `Approved ${order.userEmail} for ${plan.name} (${formatInr(order.amountInr)}).`,
+        text: `Approved ${order.userEmail || order.userPhone || order.userName} for ${plan.name} (${formatInr(order.amountInr)}).`,
       });
     } catch (err) {
       setFeedback({
@@ -166,7 +169,7 @@ export function AdminDashboardView() {
       await Promise.all([loadAdminData(), refreshAccount()]);
       setFeedback({
         type: 'success',
-        text: `Updated ${targetUser.email} to ${chosenPlanId === 'free' ? 'Free Tier (Reset)' : chosenPlanId}.`,
+        text: `Updated ${targetUser.email || targetUser.phoneNumber || targetUser.displayName} to ${chosenPlanId === 'free' ? 'Free Tier (Reset)' : chosenPlanId}.`,
       });
     } catch (err) {
       setFeedback({
@@ -190,6 +193,22 @@ export function AdminDashboardView() {
       return;
     }
 
+    if (!validateBankAccountNumber(draftConfig.bankAccountNumber)) {
+      setFeedback({
+        type: 'error',
+        text: 'Bank Account Number must be 6 to 24 digits only (no spaces or dashes).',
+      });
+      return;
+    }
+
+    if (!validateIfscCode(draftConfig.bankIfscCode)) {
+      setFeedback({
+        type: 'error',
+        text: 'IFSC Code must be 11 characters in standard Indian format (e.g. SBIN0001234).',
+      });
+      return;
+    }
+
     if (draftConfig.paymentLink.trim() && !sanitizeExternalPaymentUrl(draftConfig.paymentLink)) {
       setFeedback({
         type: 'error',
@@ -204,7 +223,7 @@ export function AdminDashboardView() {
       await refreshConfig();
       setFeedback({
         type: 'success',
-        text: 'Backend monetization settings, UPI payout details, and pricing plans saved live.',
+        text: 'Backend monetization settings, Bank/UPI receiving account, and pricing plans saved live.',
       });
     } catch (err) {
       setFeedback({
@@ -230,7 +249,7 @@ export function AdminDashboardView() {
             <p className="text-xs text-slate-400 leading-relaxed">
               This panel is locked strictly to the verified app owner account (
               <span className="text-slate-200 font-mono-tabular">{OWNER_ADMIN_EMAIL}</span>).
-              {user ? ` Currently signed in as ${user.email}.` : ''}
+              {user ? ` Currently signed in as ${user.email || user.phoneNumber}.` : ''}
             </p>
           </div>
           <button
@@ -410,7 +429,7 @@ export function AdminDashboardView() {
                         <td className="py-3 px-4">
                           <div className="font-semibold text-slate-100">{ord.userName}</div>
                           <div className="text-[11px] text-slate-400 font-mono-tabular">
-                            {ord.userEmail}
+                            {ord.userEmail || ord.userPhone}
                           </div>
                         </td>
                         <td className="py-3 px-4 text-slate-200">{ord.planName}</td>
@@ -479,7 +498,7 @@ export function AdminDashboardView() {
                 aria-label="Search registered users"
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
-                placeholder="Search by email, name, or plan..."
+                placeholder="Search by email, phone, name, or plan..."
                 className="w-full max-w-sm px-3 py-2 rounded-lg bg-[#11192B] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
               />
               <span className="text-xs text-slate-400 font-mono-tabular">
@@ -507,7 +526,7 @@ export function AdminDashboardView() {
                         <td className="py-3 px-4">
                           <div className="font-semibold text-slate-100">{u.displayName}</div>
                           <div className="text-[11px] text-slate-400 font-mono-tabular">
-                            {u.email}
+                            {u.email || u.phoneNumber}
                           </div>
                         </td>
                         <td className="py-3 px-4 font-mono-tabular text-slate-200">{u.planId}</td>
@@ -523,7 +542,7 @@ export function AdminDashboardView() {
                         <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-2">
                             <select
-                              aria-label={`Select plan for ${u.email}`}
+                              aria-label={`Select plan for ${u.email || u.phoneNumber || u.displayName}`}
                               value={selected}
                               onChange={(e) =>
                                 setPlanDrafts((prev) => ({
@@ -563,9 +582,15 @@ export function AdminDashboardView() {
         {tab === 'settings' && (
           <form onSubmit={handleSaveSettings} className="space-y-6">
             <div className="p-5 rounded-xl bg-[#11192B] border border-slate-800 space-y-4">
-              <h2 className="font-display text-sm font-bold text-slate-100">
-                Payout & Free Trial Controls
-              </h2>
+              <div>
+                <h2 className="font-display text-sm font-bold text-slate-100">
+                  Receiving Payment Account (UPI & Bank Details)
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Payments from ₹99–₹849 subscriptions are sent directly to the UPI ID, Bank
+                  Account, or Payment Link you save below.
+                </p>
+              </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
@@ -596,7 +621,7 @@ export function AdminDashboardView() {
                     htmlFor="admin-upi-id"
                     className="block text-xs font-medium text-slate-300 mb-1"
                   >
-                    Your UPI ID (Direct Bank Earnings)
+                    Your UPI ID (GPay / PhonePe / Paytm)
                   </label>
                   <input
                     id="admin-upi-id"
@@ -630,12 +655,99 @@ export function AdminDashboardView() {
                   />
                 </div>
 
-                <div className="md:col-span-2">
+                <div>
+                  <label
+                    htmlFor="admin-bank-holder"
+                    className="block text-xs font-medium text-slate-300 mb-1"
+                  >
+                    Bank Account Holder Name
+                  </label>
+                  <input
+                    id="admin-bank-holder"
+                    type="text"
+                    maxLength={100}
+                    value={draftConfig.bankAccountHolder}
+                    onChange={(e) =>
+                      setDraftConfig((c) => ({ ...c, bankAccountHolder: e.target.value }))
+                    }
+                    placeholder="e.g. Sunita Thakur"
+                    className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-bank-name"
+                    className="block text-xs font-medium text-slate-300 mb-1"
+                  >
+                    Bank Name
+                  </label>
+                  <input
+                    id="admin-bank-name"
+                    type="text"
+                    maxLength={100}
+                    value={draftConfig.bankName}
+                    onChange={(e) =>
+                      setDraftConfig((c) => ({ ...c, bankName: e.target.value }))
+                    }
+                    placeholder="e.g. State Bank of India"
+                    className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-bank-account"
+                    className="block text-xs font-medium text-slate-300 mb-1"
+                  >
+                    Bank Account Number
+                  </label>
+                  <input
+                    id="admin-bank-account"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={24}
+                    value={draftConfig.bankAccountNumber}
+                    onChange={(e) =>
+                      setDraftConfig((c) => ({
+                        ...c,
+                        bankAccountNumber: e.target.value.replace(/[^0-9]/g, ''),
+                      }))
+                    }
+                    placeholder="e.g. 384910293847"
+                    className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs font-mono-tabular text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-bank-ifsc"
+                    className="block text-xs font-medium text-slate-300 mb-1"
+                  >
+                    IFSC Code
+                  </label>
+                  <input
+                    id="admin-bank-ifsc"
+                    type="text"
+                    maxLength={11}
+                    value={draftConfig.bankIfscCode}
+                    onChange={(e) =>
+                      setDraftConfig((c) => ({
+                        ...c,
+                        bankIfscCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+                      }))
+                    }
+                    placeholder="e.g. SBIN0001234"
+                    className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs font-mono-tabular text-slate-100 uppercase"
+                  />
+                </div>
+
+                <div>
                   <label
                     htmlFor="admin-payment-link"
                     className="block text-xs font-medium text-slate-300 mb-1"
                   >
-                    Optional Razorpay / Payment Gateway Link (https://...)
+                    Optional Razorpay / Payment Link (https://...)
                   </label>
                   <input
                     id="admin-payment-link"

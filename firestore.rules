@@ -12,16 +12,21 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
+    function isAuthenticatedCreator() {
+      return isSignedIn() &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isVerifiedAdminIdentity() {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
     function isOwner(userId) {
-      return isVerifiedUser() && request.auth.uid == userId;
+      return isAuthenticatedCreator() && request.auth.uid == userId;
     }
 
     function isAdmin() {
-      return isVerifiedUser() && (
+      return isVerifiedAdminIdentity() && (
         request.auth.token.email == 'thakursunita98133@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
@@ -39,6 +44,16 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function matchesAuthContact(emailVal, phoneVal) {
+      return (
+        request.auth.token.email != null &&
+        emailVal == request.auth.token.email
+      ) || (
+        request.auth.token.phone_number != null &&
+        phoneVal == request.auth.token.phone_number
+      );
+    }
+
     // --- Validation Blueprints (Synced verbatim with firebase-blueprint.json) ---
     function isValidPlanId(planId) {
       return planId in ['free', 'plan_99', 'plan_199', 'plan_299', 'plan_350', 'plan_849'];
@@ -53,6 +68,10 @@ service cloud.firestore {
           'freeVideoLimit',
           'upiId',
           'merchantName',
+          'bankAccountHolder',
+          'bankName',
+          'bankAccountNumber',
+          'bankIfscCode',
           'paymentLink',
           'supportContact',
           'plans',
@@ -62,6 +81,10 @@ service cloud.firestore {
           'freeVideoLimit',
           'upiId',
           'merchantName',
+          'bankAccountHolder',
+          'bankName',
+          'bankAccountNumber',
+          'bankIfscCode',
           'paymentLink',
           'supportContact',
           'plans',
@@ -76,6 +99,16 @@ service cloud.firestore {
         data.merchantName is string &&
         data.merchantName.size() >= 1 &&
         data.merchantName.size() <= 80 &&
+        data.bankAccountHolder is string &&
+        data.bankAccountHolder.size() <= 100 &&
+        data.bankName is string &&
+        data.bankName.size() <= 100 &&
+        data.bankAccountNumber is string &&
+        data.bankAccountNumber.size() <= 24 &&
+        (data.bankAccountNumber.size() == 0 || data.bankAccountNumber.matches('^[0-9]{6,24}$')) &&
+        data.bankIfscCode is string &&
+        data.bankIfscCode.size() <= 11 &&
+        (data.bankIfscCode.size() == 0 || data.bankIfscCode.matches('^[A-Z]{4}0[A-Z0-9]{6}$')) &&
         data.paymentLink is string &&
         data.paymentLink.size() <= 240 &&
         data.supportContact is string &&
@@ -91,6 +124,7 @@ service cloud.firestore {
       return data.keys().hasAll([
           'uid',
           'email',
+          'phoneNumber',
           'displayName',
           'planId',
           'freeExportsUsed',
@@ -103,6 +137,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid',
           'email',
+          'phoneNumber',
           'displayName',
           'planId',
           'freeExportsUsed',
@@ -116,8 +151,10 @@ service cloud.firestore {
         data.uid == userId &&
         isValidId(data.uid) &&
         data.email is string &&
-        data.email.size() >= 3 &&
         data.email.size() <= 180 &&
+        data.phoneNumber is string &&
+        data.phoneNumber.size() <= 20 &&
+        (data.email.size() >= 3 || data.phoneNumber.size() >= 8) &&
         data.displayName is string &&
         data.displayName.size() <= 80 &&
         data.planId is string &&
@@ -141,6 +178,7 @@ service cloud.firestore {
       return data.keys().hasAll([
           'uid',
           'userEmail',
+          'userPhone',
           'userName',
           'planId',
           'planName',
@@ -155,6 +193,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid',
           'userEmail',
+          'userPhone',
           'userName',
           'planId',
           'planName',
@@ -169,8 +208,10 @@ service cloud.firestore {
         data.uid is string &&
         isValidId(data.uid) &&
         data.userEmail is string &&
-        data.userEmail.size() >= 3 &&
         data.userEmail.size() <= 180 &&
+        data.userPhone is string &&
+        data.userPhone.size() <= 20 &&
+        (data.userEmail.size() >= 3 || data.userPhone.size() >= 8) &&
         data.userName is string &&
         data.userName.size() <= 80 &&
         data.planId is string &&
@@ -185,7 +226,7 @@ service cloud.firestore {
         data.utrReference.size() >= 4 &&
         data.utrReference.size() <= 64 &&
         data.utrReference.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.paymentMethod in ['upi', 'payment_link'] &&
+        data.paymentMethod in ['upi', 'bank_transfer', 'payment_link'] &&
         data.status in ['pending', 'approved', 'rejected'] &&
         data.adminNote is string &&
         data.adminNote.size() <= 200 &&
@@ -205,7 +246,7 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
-    // --- Collection: /config/{configId} (Public Pricing Plans, Admin-Only Write) ---
+    // --- Collection: /config/{configId} (Public Pricing Plans & Payout Info, Admin-Only Write) ---
     match /config/{configId} {
       allow get: if isValidId(configId) && configId == 'monetization';
       allow list: if isAdmin();
@@ -238,7 +279,7 @@ service cloud.firestore {
           isAdmin() ||
           (
             isOwner(userId) &&
-            incoming().email == request.auth.token.email &&
+            matchesAuthContact(incoming().email, incoming().phoneNumber) &&
             incoming().planId == 'free' &&
             incoming().freeExportsUsed == 0 &&
             incoming().paidExportsRemaining == 0 &&
@@ -286,7 +327,7 @@ service cloud.firestore {
     // --- Collection: /paymentOrders/{orderId} (User Submit Pending, Admin-Only Approve/Reject) ---
     match /paymentOrders/{orderId} {
       allow get: if isValidId(orderId) && (isOwner(existing().uid) || isAdmin());
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow list: if isAdmin() || (isAuthenticatedCreator() && resource.data.uid == request.auth.uid);
 
       allow create: if isSignedIn() &&
         isValidId(orderId) &&
@@ -296,9 +337,9 @@ service cloud.firestore {
         (
           isAdmin() ||
           (
-            isVerifiedUser() &&
+            isAuthenticatedCreator() &&
             incoming().uid == request.auth.uid &&
-            incoming().userEmail == request.auth.token.email &&
+            matchesAuthContact(incoming().userEmail, incoming().userPhone) &&
             incoming().status == 'pending' &&
             incoming().adminNote == '' &&
             exists(/databases/$(database)/documents/users/$(request.auth.uid))

@@ -27,7 +27,11 @@ test('firestore.rules verifies admin email_verified and blocks self-upgrade / or
   assert.ok(rules.includes("incoming().status == 'pending'"));
   assert.ok(rules.includes("exists(/databases/$(database)/documents/users/$(request.auth.uid))"));
   // Payment order list enforces owner or admin (no blanket reads)
-  assert.ok(rules.includes("allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);"));
+  assert.ok(
+    rules.includes(
+      'allow list: if isAdmin() || (isAuthenticatedCreator() && resource.data.uid == request.auth.uid);'
+    )
+  );
   assert.ok(!rules.includes("allow read: if isSignedIn();"));
   assert.ok(!rules.includes("allow list: if isSignedIn();"));
 });
@@ -37,6 +41,9 @@ test('firestore.rules enforces strict payload boundaries and schema key allowlis
   assert.ok(rules.includes('isValidUserAccount(incoming(), userId)'));
   assert.ok(rules.includes('isValidPaymentOrder(incoming())'));
   assert.ok(rules.includes("data.utrReference.matches('^[a-zA-Z0-9_\\\\-]+$')"));
+  assert.ok(rules.includes("data.bankAccountNumber.matches('^[0-9]{6,24}$')"));
+  assert.ok(rules.includes("data.bankIfscCode.matches('^[A-Z]{4}0[A-Z0-9]{6}$')"));
+  assert.ok(rules.includes("data.paymentMethod in ['upi', 'bank_transfer', 'payment_link']"));
   assert.ok(rules.includes('incoming().updatedAt == request.time'));
   assert.ok(rules.includes('incoming().createdAt == existing().createdAt'));
 });

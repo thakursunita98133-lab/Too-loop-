@@ -13,11 +13,12 @@ import { useAuth } from '../context/AuthContext';
 import {
   buildUpiPaymentUri,
   formatInr,
+  hasConfiguredBankDetails,
   sanitizeExternalPaymentUrl,
   validateUtrReference,
 } from '../engine/monetization';
 import { submitPaymentOrder } from '../firebase/monetizationService';
-import type { SubscriptionPlan } from '../types/monetization';
+import type { PaymentMethod, SubscriptionPlan } from '../types/monetization';
 
 interface PlansViewProps {
   onOpenAdmin?: () => void;
@@ -32,27 +33,28 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
     eligibility,
     userOrders,
     authError,
-    signInWithGoogle,
+    openAuthModal,
     signOutUser,
     refreshAccount,
   } = useAuth();
 
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(null);
   const [utrInput, setUtrInput] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'payment_link'>('upi');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
-  const [copiedUpi, setCopiedUpi] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const safePaymentLink = sanitizeExternalPaymentUrl(config.paymentLink);
+  const hasBankAccount = hasConfiguredBankDetails(config);
 
-  const handleCopyUpi = async () => {
-    if (!config.upiId) return;
+  const handleCopyText = async (key: string, value: string) => {
+    if (!value) return;
     try {
-      await navigator.clipboard.writeText(config.upiId);
-      setCopiedUpi(true);
-      window.setTimeout(() => setCopiedUpi(false), 1800);
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
     } catch {
       // Ignore clipboard restriction
     }
@@ -121,7 +123,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
               <>
                 <div className="text-right">
                   <div className="text-xs font-semibold text-slate-100">
-                    {account?.displayName || user.email}
+                    {account?.displayName || user.email || user.phoneNumber || 'Creator'}
                   </div>
                   <div className="text-xs text-slate-400 font-mono-tabular">
                     {eligibility.activePlanName} ·{' '}
@@ -154,11 +156,11 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
             ) : (
               <button
                 type="button"
-                onClick={() => void signInWithGoogle()}
+                onClick={openAuthModal}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <LogIn className="w-4 h-4" aria-hidden="true" />
-                <span>Sign In with Google</span>
+                <span>Sign In / Sign Up</span>
               </button>
             )}
           </div>
@@ -368,43 +370,46 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
               </button>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
               {!user ? (
                 <div className="space-y-4 text-center py-2">
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Sign in with your Google account first so your subscription and video credits
-                    stay synced to your profile.
+                    Sign in with your Email, Phone Number (OTP), or Google account first so your
+                    subscription and video credits stay synced to your profile.
                   </p>
                   <button
                     type="button"
-                    onClick={() => void signInWithGoogle()}
+                    onClick={openAuthModal}
                     className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <LogIn className="w-4 h-4" aria-hidden="true" />
-                    <span>Sign In with Google to Continue</span>
+                    <span>Sign In (Email / Phone / Google)</span>
                   </button>
                 </div>
               ) : (
                 <>
-                  {/* Step 1: Pay Owner via UPI or Payment Link */}
+                  {/* Step 1: Pay Owner via UPI, Bank Account, or Payment Link */}
                   <div className="space-y-3 p-4 rounded-xl bg-[#0B1120] border border-slate-800">
                     <div className="text-xs font-semibold text-slate-200">
                       Step 1: Pay {formatInr(selectedPlan.priceInr)} to {config.merchantName}
                     </div>
 
-                    {config.upiId ? (
+                    {config.upiId && (
                       <div className="space-y-2">
+                        <div className="text-[11px] font-medium text-slate-400">
+                          UPI ID (GPay / PhonePe / Paytm)
+                        </div>
                         <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#162036] border border-slate-700">
                           <span className="text-xs font-mono-tabular text-slate-100 truncate">
                             {config.upiId}
                           </span>
                           <button
                             type="button"
-                            onClick={() => void handleCopyUpi()}
+                            onClick={() => void handleCopyText('upi', config.upiId)}
                             className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 hover:text-amber-300 shrink-0 cursor-pointer"
                           >
                             <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{copiedUpi ? 'Copied' : 'Copy UPI'}</span>
+                            <span>{copiedKey === 'upi' ? 'Copied' : 'Copy UPI'}</span>
                           </button>
                         </div>
 
@@ -418,9 +423,68 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                           </a>
                         )}
                       </div>
-                    ) : (
+                    )}
+
+                    {hasBankAccount && (
+                      <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                        <div className="text-[11px] font-medium text-slate-400">
+                          Direct Bank Account (IMPS / NEFT)
+                        </div>
+                        <div className="rounded-lg bg-[#162036] border border-slate-700 p-3 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-400">Account Holder</span>
+                            <span className="font-semibold text-slate-100 text-right">
+                              {config.bankAccountHolder}
+                            </span>
+                          </div>
+                          {config.bankName && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-slate-400">Bank Name</span>
+                              <span className="text-slate-200 text-right">{config.bankName}</span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-400">Account No.</span>
+                            <div className="inline-flex items-center gap-2">
+                              <span className="font-mono-tabular text-slate-100">
+                                {config.bankAccountNumber}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyText('bankAcc', config.bankAccountNumber)
+                                }
+                                className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 cursor-pointer"
+                              >
+                                {copiedKey === 'bankAcc' ? 'Copied' : 'Copy'}
+                              </button>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-400">IFSC Code</span>
+                            <div className="inline-flex items-center gap-2">
+                              <span className="font-mono-tabular text-slate-100">
+                                {config.bankIfscCode}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyText('bankIfsc', config.bankIfscCode)
+                                }
+                                className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 cursor-pointer"
+                              >
+                                {copiedKey === 'bankIfsc' ? 'Copied' : 'Copy'}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {!config.upiId && !hasBankAccount && !safePaymentLink && (
                       <p className="text-xs text-slate-400 leading-relaxed">
-                        UPI ID has not been configured yet by the app owner. Contact{' '}
+                        Receiving UPI or Bank account details have not been added yet by the app
+                        owner. Contact{' '}
                         <span className="text-slate-200">{config.supportContact}</span> for payment
                         details, then enter your transaction reference below.
                       </p>
@@ -451,12 +515,11 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                       <select
                         id="checkout-method"
                         value={paymentMethod}
-                        onChange={(e) =>
-                          setPaymentMethod(e.target.value as 'upi' | 'payment_link')
-                        }
+                        onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
                         className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
                       >
                         <option value="upi">UPI (PhonePe / GPay / Paytm / BHIM)</option>
+                        <option value="bank_transfer">Bank Transfer (IMPS / NEFT)</option>
                         <option value="payment_link">Online Payment Link</option>
                       </select>
                     </div>

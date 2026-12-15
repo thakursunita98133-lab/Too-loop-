@@ -2,7 +2,7 @@
   "entities": {
     "MonetizationConfig": {
       "title": "MonetizationConfig",
-      "description": "Global monetization settings controlled exclusively by the owner developer admin, including free video export limit, UPI payout details, and the 5 INR subscription plans.",
+      "description": "Global monetization settings controlled exclusively by the owner developer admin, including free video export limit, UPI & bank receiving account details, and the 5 INR subscription plans.",
       "type": "object",
       "properties": {
         "freeVideoLimit": {
@@ -19,6 +19,28 @@
           "type": "string",
           "maxLength": 80,
           "description": "Display merchant or studio name shown on payment screens."
+        },
+        "bankAccountHolder": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Bank account holder name for direct bank transfers."
+        },
+        "bankName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Bank name where subscription payments are received."
+        },
+        "bankAccountNumber": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[0-9]{6,24}$",
+          "description": "Owner bank account number for IMPS/NEFT transfers."
+        },
+        "bankIfscCode": {
+          "type": "string",
+          "maxLength": 11,
+          "pattern": "^[A-Z]{4}0[A-Z0-9]{6}$",
+          "description": "11-character Indian IFSC code for the receiving bank account."
         },
         "paymentLink": {
           "type": "string",
@@ -44,6 +66,10 @@
         "freeVideoLimit",
         "upiId",
         "merchantName",
+        "bankAccountHolder",
+        "bankName",
+        "bankAccountNumber",
+        "bankIfscCode",
         "paymentLink",
         "supportContact",
         "plans",
@@ -52,7 +78,7 @@
     },
     "UserAccount": {
       "title": "UserAccount",
-      "description": "Per-user account tracking free exports used, active subscription plan, remaining paid export credits, and expiry timestamp.",
+      "description": "Per-user account tracking email or phone identity, free exports used, active subscription plan, remaining paid export credits, and expiry timestamp.",
       "type": "object",
       "properties": {
         "uid": {
@@ -63,9 +89,13 @@
         },
         "email": {
           "type": "string",
-          "format": "email",
           "maxLength": 180,
-          "description": "Verified Google email address (PII)."
+          "description": "User email address (PII, empty for phone-only accounts)."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "User E.164 phone number (PII, empty for email-only accounts)."
         },
         "displayName": {
           "type": "string",
@@ -107,6 +137,7 @@
       "required": [
         "uid",
         "email",
+        "phoneNumber",
         "displayName",
         "planId",
         "freeExportsUsed",
@@ -130,9 +161,13 @@
         },
         "userEmail": {
           "type": "string",
-          "format": "email",
           "maxLength": 180,
           "description": "Purchasing user email (PII)."
+        },
+        "userPhone": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Purchasing user phone number (PII)."
         },
         "userName": {
           "type": "string",
@@ -158,11 +193,11 @@
           "minLength": 4,
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UPI UTR or payment transaction reference entered by user."
+          "description": "UPI UTR or bank transaction reference entered by user."
         },
         "paymentMethod": {
           "type": "string",
-          "enum": ["upi", "payment_link"],
+          "enum": ["upi", "bank_transfer", "payment_link"],
           "description": "Payment channel used by the subscriber."
         },
         "status": {
@@ -189,6 +224,7 @@
       "required": [
         "uid",
         "userEmail",
+        "userPhone",
         "userName",
         "planId",
         "planName",
@@ -230,7 +266,7 @@
   "firestore": {
     "/config/{configId}": {
       "schema": { "$ref": "#/entities/MonetizationConfig" },
-      "description": "Stores global monetization plans, free video quota, and merchant payout settings at /config/monetization."
+      "description": "Stores global monetization plans, free video quota, and merchant UPI/bank payout settings at /config/monetization."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserAccount" },
