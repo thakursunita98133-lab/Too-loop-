@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Crown, Download, Film, Lock, LogIn, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { StudioAudioEngine } from '../engine/audioEngine';
 import { formatTimecode, getTotalDuration } from '../engine/timeline';
 import {
   exportProjectToVideo,
@@ -62,6 +63,10 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
       setResult(null);
     }
 
+    // Synchronously unlock Web Audio inside the click gesture before async TTS generation
+    const exportAudioEngine = new StudioAudioEngine();
+    exportAudioEngine.unlock();
+
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -70,7 +75,8 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
         project,
         settings,
         (prog) => setProgress(prog),
-        controller.signal
+        controller.signal,
+        exportAudioEngine
       );
       await recordVideoExportUsage();
       setResult(exported);

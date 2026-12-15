@@ -2,6 +2,7 @@ import type { CartoonProject, Scene, VoiceStyle } from '../types/studio';
 import {
   generateSceneVoice,
   getCachedSceneVoice,
+  getSceneVoiceSignature,
   hasCustomUploadedVoice,
   type GeneratedVoiceClip,
 } from './voiceService';
@@ -21,20 +22,25 @@ export interface PlaySceneAudioOptions {
   /** When true, automatically fetches Gemini AI character voice if not yet cached */
   autoGenerateAiVoice?: boolean;
   onVoiceGenerated?: (sceneId: string, clip: GeneratedVoiceClip) => void;
+  onVoiceError?: (message: string) => void;
 }
 
 /**
  * Web Audio engine for cartoon background melody, real Gemini AI character voices,
  * and recorded/uploaded voiceovers + MediaStream mixing for video export.
+ * Includes synchronous mobile AudioContext unlock, HTML5 Audio fallback for speakers,
+ * and automatic BGM ducking while characters speak.
  */
 export class StudioAudioEngine {
   private ctx: AudioContext | null = null;
   private bgmTimer: number | null = null;
   private stepIndex = 0;
   private activeSources: AudioBufferSourceNode[] = [];
+  private activeHtmlAudio: HTMLAudioElement | null = null;
   private streamDest: MediaStreamAudioDestinationNode | null = null;
   private keepaliveOsc: OscillatorNode | null = null;
   private scenePlayToken = 0;
+  private isVoiceSpeaking = false;
 
   private ensureContext(): AudioContext {
     if (!this.ctx) {
@@ -44,16 +50,34 @@ export class StudioAudioEngine {
       this.ctx = new AudioCtx();
     }
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
   }
 
   /**
+   * Synchronously unlocks Web Audio inside a user tap/click gesture (critical on
+   * Android Chrome, iOS Safari, and mobile WebViews before any async TTS calls).
+   */
+  public unlock(): void {
+    try {
+      const ctx = this.ensureContext();
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+      // Play a 1-sample silent buffer to unlock hardware output immediately
+      const silentBuf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = silentBuf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // Ignore if AudioContext is unavailable
+    }
+  }
+
+  /**
    * Checks whether the browser's Web Audio hardware clock actually advances.
-   * On devices with audio output this returns true in ~40ms; in headless or
-   * audio-restricted environments where AudioContext.currentTime stays frozen,
-   * it returns false so video export cleanly falls back to video-only WebM.
    */
   public async probeAudioClockRunning(): Promise<boolean> {
     try {
@@ -61,7 +85,7 @@ export class StudioAudioEngine {
       if (ctx.state === 'suspended') {
         await Promise.race([
           ctx.resume(),
-          new Promise<void>((r) => window.setTimeout(r, 100)),
+          new Promise<void>((r) => window.setTimeout(r, 150)),
         ]);
       }
       if (ctx.state !== 'running') return false;
@@ -125,7 +149,9 @@ export class StudioAudioEngine {
       osc.type = mood === 'mystery' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(freq, ctx.currentTime);
 
-      const peak = Math.max(0.01, Math.min(0.18, volume * 0.22));
+      // Automatically duck BGM softly whenever a character is speaking so dialogue is crystal clear
+      const duckFactor = this.isVoiceSpeaking ? 0.28 : 1;
+      const peak = Math.max(0.005, Math.min(0.14, volume * 0.18 * duckFactor));
       gain.gain.setValueAtTime(0.0001, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(peak, ctx.currentTime + 0.04);
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.42);
@@ -147,6 +173,80 @@ export class StudioAudioEngine {
     }
   }
 
+  /**
+   * Decodes a WAV/MP3/WebM data URL into an AudioBuffer ahead of time (used by video export
+   * so each scene's character voice starts synchronously at frame 0 with zero delay).
+   */
+  public async decodeDataUrl(dataUrl: string): Promise<AudioBuffer | null> {
+    try {
+      const ctx = this.ensureContext();
+      const res = await fetch(dataUrl);
+      const arrayBuf = await res.arrayBuffer();
+      return await ctx.decodeAudioData(arrayBuf.slice(0));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Synchronously plays a pre-decoded AudioBuffer (ideal for frame-accurate video export).
+   */
+  public playPredecodedBuffer(
+    buffer: AudioBuffer,
+    volume: number,
+    options: { toSpeakers: boolean; toStream: boolean }
+  ): void {
+    this.stopSceneAudio();
+    const ctx = this.ensureContext();
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    gain.gain.value = Math.max(0.1, Math.min(1.5, volume));
+    source.connect(gain);
+    this.connectOutput(gain, options.toSpeakers, options.toStream);
+    this.isVoiceSpeaking = true;
+    source.onended = () => {
+      this.isVoiceSpeaking = false;
+    };
+    source.start(0);
+    this.activeSources.push(source);
+  }
+
+  private async playWithHtmlAudioFallback(
+    dataUrl: string,
+    volume: number,
+    token: number
+  ): Promise<boolean> {
+    if (token !== this.scenePlayToken) return false;
+    try {
+      const el = new Audio(dataUrl);
+      el.volume = Math.max(0, Math.min(1, volume));
+      this.activeHtmlAudio = el;
+      this.isVoiceSpeaking = true;
+      el.onended = () => {
+        if (this.activeHtmlAudio === el) {
+          this.activeHtmlAudio = null;
+        }
+        this.isVoiceSpeaking = false;
+      };
+      el.onerror = () => {
+        if (this.activeHtmlAudio === el) {
+          this.activeHtmlAudio = null;
+        }
+        this.isVoiceSpeaking = false;
+      };
+      await el.play();
+      if (token !== this.scenePlayToken) {
+        el.pause();
+        return false;
+      }
+      return true;
+    } catch {
+      this.isVoiceSpeaking = false;
+      return false;
+    }
+  }
+
   private async playDecodedDataUrl(
     dataUrl: string,
     volume: number,
@@ -155,6 +255,18 @@ export class StudioAudioEngine {
   ): Promise<boolean> {
     try {
       const ctx = this.ensureContext();
+      if (ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume(),
+          new Promise<void>((r) => window.setTimeout(r, 120)),
+        ]);
+      }
+
+      // If Web Audio stays suspended on a mobile speaker preview, use HTML5 Audio directly
+      if (options.toSpeakers && !options.toStream && ctx.state !== 'running') {
+        return this.playWithHtmlAudioFallback(dataUrl, volume, token);
+      }
+
       const res = await fetch(dataUrl);
       const arrayBuf = await res.arrayBuffer();
       if (token !== this.scenePlayToken) return false;
@@ -164,13 +276,20 @@ export class StudioAudioEngine {
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
       source.buffer = decoded;
-      gain.gain.value = volume;
+      gain.gain.value = Math.max(0.1, Math.min(1.5, volume));
       source.connect(gain);
       this.connectOutput(gain, options.toSpeakers, options.toStream);
+      this.isVoiceSpeaking = true;
+      source.onended = () => {
+        this.isVoiceSpeaking = false;
+      };
       source.start(0);
       this.activeSources.push(source);
       return true;
     } catch {
+      if (options.toSpeakers && !options.toStream) {
+        return this.playWithHtmlAudioFallback(dataUrl, volume, token);
+      }
       return false;
     }
   }
@@ -179,6 +298,7 @@ export class StudioAudioEngine {
    * Plays a standalone preview of a character voice WAV clip in the studio inspector.
    */
   public async playClipPreview(dataUrl: string, volume = 1): Promise<boolean> {
+    this.unlock();
     this.stopSceneAudio();
     const token = this.scenePlayToken;
     return this.playDecodedDataUrl(
@@ -191,7 +311,7 @@ export class StudioAudioEngine {
 
   /**
    * Plays a scene's custom voiceover OR its real Gemini AI character voice
-   * (hydrating from cache or generating on demand), with browser TTS fallback if offline.
+   * (from scene data, cache, or on-demand generation), with browser TTS fallback if offline.
    */
   public async playSceneAudio(scene: Scene, options: PlaySceneAudioOptions) {
     this.stopSceneAudio();
@@ -212,7 +332,23 @@ export class StudioAudioEngine {
       return;
     }
 
-    // 2. Real Gemini AI character voice from memory / IndexedDB cache
+    // 2. If generated AI voice dataUrl is already attached for current dialogue, play immediately!
+    const currentSig = getSceneVoiceSignature(scene);
+    if (
+      scene.audio?.dataUrl &&
+      scene.audio.isGeneratedVoice &&
+      (!currentSig || scene.audio.voiceSignature === currentSig)
+    ) {
+      const ok = await this.playDecodedDataUrl(
+        scene.audio.dataUrl,
+        scene.audio.volume ?? 1,
+        options,
+        token
+      );
+      if (ok) return;
+    }
+
+    // 3. Real Gemini AI character voice from memory / IndexedDB cache
     const cached = await getCachedSceneVoice(scene);
     if (token !== this.scenePlayToken) return;
     if (cached) {
@@ -225,7 +361,7 @@ export class StudioAudioEngine {
       if (ok) return;
     }
 
-    // 3. Generate character voice automatically on demand during live preview
+    // 4. Generate character voice automatically on demand during live preview
     if (options.autoGenerateAiVoice) {
       try {
         const clip = await generateSceneVoice(scene);
@@ -238,14 +374,16 @@ export class StudioAudioEngine {
           token
         );
         if (ok) return;
-      } catch {
-        // Fall back to browser SpeechSynthesis below if offline/unreachable
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Unable to generate character voice.';
+        options.onVoiceError?.(msg);
       }
     }
 
     if (token !== this.scenePlayToken) return;
 
-    // 4. Offline browser SpeechSynthesis fallback (live preview only)
+    // 5. Offline browser SpeechSynthesis fallback (live preview only)
     if (options.useBrowserTts && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -260,23 +398,41 @@ export class StudioAudioEngine {
         };
         utter.pitch = pitchMap[scene.voiceStyle] ?? 1.1;
         utter.rate = 1.02;
+        this.isVoiceSpeaking = true;
+        utter.onend = () => {
+          this.isVoiceSpeaking = false;
+        };
+        utter.onerror = () => {
+          this.isVoiceSpeaking = false;
+        };
         window.speechSynthesis.speak(utter);
       } catch {
-        // Ignore if speechSynthesis is restricted
+        this.isVoiceSpeaking = false;
       }
     }
   }
 
   public stopSceneAudio() {
     this.scenePlayToken += 1;
+    this.isVoiceSpeaking = false;
     for (const src of this.activeSources) {
       try {
+        src.onended = null;
         src.stop();
       } catch {
         // Already stopped
       }
     }
     this.activeSources = [];
+    if (this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.pause();
+        this.activeHtmlAudio.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      this.activeHtmlAudio = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();

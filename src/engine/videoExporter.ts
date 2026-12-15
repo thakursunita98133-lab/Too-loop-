@@ -169,11 +169,16 @@ export async function exportProjectToVideo(
   project: CartoonProject,
   settings: ExportSettings,
   onProgress: (progress: ExportProgress) => void,
-  abortSignal: AbortSignal
+  abortSignal: AbortSignal,
+  preUnlockedAudioEngine?: StudioAudioEngine
 ): Promise<ExportResult> {
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Video recording (MediaRecorder) is not supported in this browser.');
   }
+
+  // Unlock AudioContext immediately before any async TTS network calls expire the tap gesture
+  const audioEngine = preUnlockedAudioEngine ?? new StudioAudioEngine();
+  audioEngine.unlock();
 
   const baseDuration = getTotalDuration(project.scenes);
   const scenesToExport = settings.includeVoiceAudio
@@ -223,9 +228,22 @@ export async function exportProjectToVideo(
   }
 
   const customImages = await preloadCustomImages(project);
-  const audioEngine = new StudioAudioEngine();
   const canvasStream = canvas.captureStream(settings.fps);
   const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
+
+  // Pre-decode every scene's voice track BEFORE recording starts so speech plays synchronously at frame 0
+  const predecodedVoices = new Map<string, AudioBuffer>();
+  if (settings.includeVoiceAudio) {
+    await Promise.all(
+      scenesToExport.map(async (scene) => {
+        if (!scene.audio?.dataUrl) return;
+        const decoded = await audioEngine.decodeDataUrl(scene.audio.dataUrl);
+        if (decoded) {
+          predecodedVoices.set(scene.id, decoded);
+        }
+      })
+    );
+  }
 
   let hasAudioTrack = false;
   const wantsAudio = settings.includeBgm || settings.includeVoiceAudio;
@@ -342,13 +360,21 @@ export async function exportProjectToVideo(
         if (lookup.sceneIndex !== lastSceneIndex) {
           lastSceneIndex = lookup.sceneIndex;
           if (settings.includeVoiceAudio) {
-            void audioEngine.playSceneAudio(lookup.scene, {
-              toSpeakers: false,
-              toStream: true,
-              useBrowserTts: false,
-              voiceSynthEnabled: project.voiceSynthEnabled,
-              autoGenerateAiVoice: false,
-            });
+            const predecoded = predecodedVoices.get(lookup.scene.id);
+            if (predecoded) {
+              audioEngine.playPredecodedBuffer(predecoded, lookup.scene.audio?.volume ?? 1, {
+                toSpeakers: false,
+                toStream: true,
+              });
+            } else {
+              void audioEngine.playSceneAudio(lookup.scene, {
+                toSpeakers: false,
+                toStream: true,
+                useBrowserTts: false,
+                voiceSynthEnabled: project.voiceSynthEnabled,
+                autoGenerateAiVoice: false,
+              });
+            }
           }
         }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import {
+  Loader2,
   Pause,
   Play,
   Repeat,
@@ -16,6 +17,7 @@ interface StageViewportProps {
   project: CartoonProject;
   currentTime: number;
   isPlaying: boolean;
+  isPreparingVoice?: boolean;
   loopEnabled: boolean;
   selectedCharacterId: string | null;
   onTogglePlay: () => void;
@@ -32,6 +34,7 @@ export function StageViewport({
   project,
   currentTime,
   isPlaying,
+  isPreparingVoice = false,
   loopEnabled,
   selectedCharacterId,
   onTogglePlay,
@@ -169,10 +172,16 @@ export function StageViewport({
           <button
             type="button"
             onClick={onTogglePlay}
+            disabled={isPreparingVoice}
             aria-label={isPlaying ? 'Pause video' : 'Play video'}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-75 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {isPlaying ? (
+            {isPreparingVoice ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <span>Loading Voice...</span>
+              </>
+            ) : isPlaying ? (
               <>
                 <Pause className="w-4 h-4" aria-hidden="true" />
                 <span>Pause</span>

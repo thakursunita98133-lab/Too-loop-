@@ -64,6 +64,7 @@ export default function App() {
 
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isPreparingPlaybackVoice, setIsPreparingPlaybackVoice] = useState(false);
   const [loopEnabled, setLoopEnabled] = useState(true);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('scene');
@@ -76,6 +77,9 @@ export default function App() {
 
   const audioEngineRef = useRef<StudioAudioEngine | null>(null);
   const lastPlayedSceneIdRef = useRef<string | null>(null);
+  const totalDurationRef = useRef<number>(0);
+  const loopEnabledRef = useRef<boolean>(true);
+  const projectRef = useRef<CartoonProject | null>(null);
 
   const project = useMemo(
     () => projects.find((p) => p.id === activeProjectId) ?? projects[0],
@@ -97,6 +101,10 @@ export default function App() {
     () => resolveTimeToScene(project.scenes, currentTime),
     [project.scenes, currentTime]
   );
+
+  totalDurationRef.current = totalDuration;
+  loopEnabledRef.current = loopEnabled;
+  projectRef.current = project;
 
   const activeSceneIndex = lookup?.sceneIndex ?? 0;
   const activeScene = project.scenes[activeSceneIndex] ?? project.scenes[0];
@@ -147,7 +155,9 @@ export default function App() {
     [updateActiveProject]
   );
 
-  // Real-time animation loop when playing
+  // Real-time animation loop when playing.
+  // IMPORTANT: Uses refs for totalDuration/loopEnabled so auto-fitting a scene's duration
+  // after AI voice generation NEVER tears down the loop or cancels the speaking character!
   useEffect(() => {
     if (!isPlaying) {
       audioEngineRef.current?.stopAll();
@@ -159,13 +169,6 @@ export default function App() {
       audioEngineRef.current = new StudioAudioEngine();
     }
 
-    if (project.bgmEnabled) {
-      audioEngineRef.current.startBgm(project.bgmMood, project.bgmVolume, {
-        toSpeakers: true,
-        toStream: false,
-      });
-    }
-
     let rafId = 0;
     let lastTimestamp = performance.now();
 
@@ -175,12 +178,14 @@ export default function App() {
 
       setCurrentTime((prev) => {
         const next = prev + dt;
-        if (next >= totalDuration) {
-          if (loopEnabled) {
+        const currentTotal = totalDurationRef.current;
+        if (next >= currentTotal) {
+          if (loopEnabledRef.current) {
+            lastPlayedSceneIdRef.current = null;
             return 0;
           }
           setIsPlaying(false);
-          return totalDuration;
+          return currentTotal;
         }
         return next;
       });
@@ -194,41 +199,61 @@ export default function App() {
       audioEngineRef.current?.stopAll();
       lastPlayedSceneIdRef.current = null;
     };
-  }, [isPlaying, totalDuration, loopEnabled, project.bgmEnabled, project.bgmMood, project.bgmVolume]);
+  }, [isPlaying]);
+
+  // Manage BGM independently from scene voices so changing music settings never cuts off speech
+  useEffect(() => {
+    if (!isPlaying) return;
+    if (!audioEngineRef.current) {
+      audioEngineRef.current = new StudioAudioEngine();
+    }
+    if (project.bgmEnabled) {
+      audioEngineRef.current.startBgm(project.bgmMood, project.bgmVolume, {
+        toSpeakers: true,
+        toStream: false,
+      });
+    } else {
+      audioEngineRef.current.stopBgm();
+    }
+    return () => {
+      audioEngineRef.current?.stopBgm();
+    };
+  }, [isPlaying, project.bgmEnabled, project.bgmMood, project.bgmVolume]);
 
   // Trigger scene voiceover / AI character voice whenever playback enters a new scene
+  const activeSceneId = activeScene?.id ?? null;
   useEffect(() => {
-    if (!isPlaying || !activeScene) return;
-    if (lastPlayedSceneIdRef.current === activeScene.id) return;
-    lastPlayedSceneIdRef.current = activeScene.id;
+    if (!isPlaying || !activeSceneId) return;
+    if (lastPlayedSceneIdRef.current === activeSceneId) return;
+    lastPlayedSceneIdRef.current = activeSceneId;
+
+    const currentProject = projectRef.current;
+    if (!currentProject) return;
+    const sceneIdx = currentProject.scenes.findIndex((s) => s.id === activeSceneId);
+    const sceneToPlay = sceneIdx >= 0 ? currentProject.scenes[sceneIdx] : null;
+    if (!sceneToPlay) return;
 
     if (!audioEngineRef.current) {
       audioEngineRef.current = new StudioAudioEngine();
     }
-    void audioEngineRef.current.playSceneAudio(activeScene, {
+    void audioEngineRef.current.playSceneAudio(sceneToPlay, {
       toSpeakers: true,
       toStream: false,
       useBrowserTts: true,
-      voiceSynthEnabled: project.voiceSynthEnabled,
+      voiceSynthEnabled: currentProject.voiceSynthEnabled,
       autoGenerateAiVoice: true,
       onVoiceGenerated: attachGeneratedClipToScene,
+      onVoiceError: (msg) => setVoiceError(msg),
     });
 
     // Prefetch the next scene's AI voice in background so transitions start at 0.0s with no cutoff
-    const nextScene = project.scenes[activeSceneIndex + 1];
-    if (project.voiceSynthEnabled && nextScene && sceneNeedsVoiceGeneration(nextScene)) {
+    const nextScene = currentProject.scenes[sceneIdx + 1];
+    if (currentProject.voiceSynthEnabled && nextScene && sceneNeedsVoiceGeneration(nextScene)) {
       void generateSceneVoice(nextScene)
         .then((clip) => attachGeneratedClipToScene(nextScene.id, clip))
         .catch(() => {});
     }
-  }, [
-    isPlaying,
-    activeScene,
-    activeSceneIndex,
-    project.scenes,
-    project.voiceSynthEnabled,
-    attachGeneratedClipToScene,
-  ]);
+  }, [isPlaying, activeSceneId, project.voiceSynthEnabled, attachGeneratedClipToScene]);
 
   // Spacebar toggles play/pause when not typing in form controls
   useEffect(() => {
@@ -238,12 +263,12 @@ export default function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.code === 'Space') {
         e.preventDefault();
-        setIsPlaying((p) => !p);
+        void handleTogglePlay();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeView, isExportOpen]);
+  });
 
   const jumpToScene = useCallback(
     (index: number) => {
@@ -255,11 +280,44 @@ export default function App() {
     [project.scenes]
   );
 
-  const handleTogglePlay = () => {
-    if (currentTime >= totalDuration - 0.05) {
+  const handleTogglePlay = async () => {
+    if (isPreparingPlaybackVoice) return;
+    if (isPlaying) {
+      setIsPlaying(false);
+      return;
+    }
+
+    // Unlock Web Audio synchronously inside user tap gesture (essential on Android/iOS)
+    if (!audioEngineRef.current) {
+      audioEngineRef.current = new StudioAudioEngine();
+    }
+    audioEngineRef.current.unlock();
+    setVoiceError(null);
+
+    const startTime = currentTime >= totalDuration - 0.05 ? 0 : currentTime;
+    if (startTime === 0 && currentTime !== 0) {
       setCurrentTime(0);
     }
-    setIsPlaying((p) => !p);
+
+    const startScene = resolveTimeToScene(project.scenes, startTime)?.scene ?? activeScene;
+
+    // Preload the starting scene's AI character voice BEFORE starting the timer so
+    // the character begins speaking at 00:00.0 instead of playing music-only while loading!
+    if (project.voiceSynthEnabled && startScene && sceneNeedsVoiceGeneration(startScene)) {
+      setIsPreparingPlaybackVoice(true);
+      try {
+        const clip = await generateSceneVoice(startScene);
+        attachGeneratedClipToScene(startScene.id, clip);
+      } catch (err) {
+        setVoiceError(
+          err instanceof Error ? err.message : 'Unable to generate character voice.'
+        );
+      } finally {
+        setIsPreparingPlaybackVoice(false);
+      }
+    }
+
+    setIsPlaying(true);
   };
 
   const handleGenerateSceneVoice = async (force = false) => {
@@ -551,9 +609,10 @@ export default function App() {
                 project={project}
                 currentTime={currentTime}
                 isPlaying={isPlaying}
+                isPreparingVoice={isPreparingPlaybackVoice}
                 loopEnabled={loopEnabled}
                 selectedCharacterId={selectedCharacterId}
-                onTogglePlay={handleTogglePlay}
+                onTogglePlay={() => void handleTogglePlay()}
                 onRestart={() => setCurrentTime(0)}
                 onPrevScene={() => jumpToScene(activeSceneIndex - 1)}
                 onNextScene={() => jumpToScene(activeSceneIndex + 1)}
