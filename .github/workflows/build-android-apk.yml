@@ -1,0 +1,134 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional release tag (e.g. v1.0.0). Defaults to v1.0.<run_number>.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build Android APK and Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+          chmod +x android/gradlew
+
+      - name: Determine release version tag
+        id: version
+        shell: bash
+        env:
+          INPUT_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+          GITHUB_RUN_NUM: ${{ github.run_number }}
+        run: |
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            TAG="$INPUT_RELEASE_TAG"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v1.0.${GITHUB_RUN_NUM}"
+          fi
+          CLEAN_VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUM}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Android APK
+        id: apk
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          ANDROID_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p release-apk
+          TAG="$RELEASE_TAG"
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/release.keystore"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
+
+            (cd android && ./gradlew assembleRelease --no-daemon)
+            cp android/app/build/outputs/apk/release/app-release.apk "release-apk/ToonCraft-Studio-${TAG}-release.apk"
+            echo "apk_file=ToonCraft-Studio-${TAG}-release.apk" >> "$GITHUB_OUTPUT"
+            echo "build_type=Signed Release APK" >> "$GITHUB_OUTPUT"
+            rm -f "$KEYSTORE_FILE"
+          else
+            (cd android && ./gradlew assembleDebug --no-daemon)
+            cp android/app/build/outputs/apk/debug/app-debug.apk "release-apk/ToonCraft-Studio-${TAG}-debug.apk"
+            echo "apk_file=ToonCraft-Studio-${TAG}-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "build_type=Installable Debug APK" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ToonCraft-Studio-${{ steps.version.outputs.tag }}-apk
+          path: release-apk/*.apk
+          retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ToonCraft Studio ${{ steps.version.outputs.tag }}
+          body: |
+            ## ToonCraft Studio Android APK (${{ steps.version.outputs.tag }})
+
+            - **Build Type:** ${{ steps.apk.outputs.build_type }}
+            - **Package ID:** `com.tooncraft.studio`
+            - **File:** `${{ steps.apk.outputs.apk_file }}`
+
+            Download the `.apk` asset below on your Android device to install ToonCraft Studio.
+          files: release-apk/*.apk
+          generate_release_notes: true
+          make_latest: true
