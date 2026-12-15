@@ -1,0 +1,52 @@
+import { createStarterProject } from '../data/presets';
+import type { CartoonProject } from '../types/studio';
+
+const PROJECTS_KEY = 'tooncraft_studio_projects_v1';
+const ACTIVE_ID_KEY = 'tooncraft_studio_active_project_v1';
+
+export function loadSavedProjects(): CartoonProject[] {
+  try {
+    const raw = window.localStorage.getItem(PROJECTS_KEY);
+    if (!raw) {
+      const starter = createStarterProject();
+      saveAllProjects([starter]);
+      return [starter];
+    }
+    const parsed = JSON.parse(raw) as CartoonProject[];
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      const starter = createStarterProject();
+      return [starter];
+    }
+    return parsed;
+  } catch {
+    return [createStarterProject()];
+  }
+}
+
+export function saveAllProjects(projects: CartoonProject[]): void {
+  try {
+    window.localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+export function loadActiveProjectId(projects: CartoonProject[]): string {
+  try {
+    const saved = window.localStorage.getItem(ACTIVE_ID_KEY);
+    if (saved && projects.some((p) => p.id === saved)) {
+      return saved;
+    }
+  } catch {
+    // Ignore
+  }
+  return projects[0].id;
+}
+
+export function saveActiveProjectId(projectId: string): void {
+  try {
+    window.localStorage.setItem(ACTIVE_ID_KEY, projectId);
+  } catch {
+    // Ignore
+  }
+}

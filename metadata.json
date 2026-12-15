@@ -1,0 +1,6 @@
+{
+  "name": "ToonCraft Studio",
+  "description": "Unlimited-length 2D cartoon character video maker with multi-scene timeline, rigged character animation, lip-sync, voiceover, and WebM video export.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

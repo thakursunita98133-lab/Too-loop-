@@ -1,0 +1,333 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'thakursunita98133@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints (Synced verbatim with firebase-blueprint.json) ---
+    function isValidPlanId(planId) {
+      return planId in ['free', 'plan_99', 'plan_199', 'plan_299', 'plan_350', 'plan_849'];
+    }
+
+    function isValidPaidPlanId(planId) {
+      return planId in ['plan_99', 'plan_199', 'plan_299', 'plan_350', 'plan_849'];
+    }
+
+    function isValidMonetizationConfig(data) {
+      return data.keys().hasAll([
+          'freeVideoLimit',
+          'upiId',
+          'merchantName',
+          'paymentLink',
+          'supportContact',
+          'plans',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'freeVideoLimit',
+          'upiId',
+          'merchantName',
+          'paymentLink',
+          'supportContact',
+          'plans',
+          'updatedAt'
+        ]) &&
+        data.freeVideoLimit is int &&
+        data.freeVideoLimit >= 0 &&
+        data.freeVideoLimit <= 100 &&
+        data.upiId is string &&
+        data.upiId.size() <= 120 &&
+        (data.upiId.size() == 0 || data.upiId.matches('^[a-zA-Z0-9._\\-@]+$')) &&
+        data.merchantName is string &&
+        data.merchantName.size() >= 1 &&
+        data.merchantName.size() <= 80 &&
+        data.paymentLink is string &&
+        data.paymentLink.size() <= 240 &&
+        data.supportContact is string &&
+        data.supportContact.size() <= 120 &&
+        data.plans is list &&
+        data.plans.size() >= 1 &&
+        data.plans.size() <= 10 &&
+        data.plans[0] is map &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'planId',
+          'freeExportsUsed',
+          'paidExportsRemaining',
+          'totalExports',
+          'subscriptionExpiresAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'planId',
+          'freeExportsUsed',
+          'paidExportsRemaining',
+          'totalExports',
+          'subscriptionExpiresAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 180 &&
+        data.displayName is string &&
+        data.displayName.size() <= 80 &&
+        data.planId is string &&
+        isValidPlanId(data.planId) &&
+        data.freeExportsUsed is int &&
+        data.freeExportsUsed >= 0 &&
+        data.freeExportsUsed <= 100000 &&
+        data.paidExportsRemaining is int &&
+        data.paidExportsRemaining >= -1 &&
+        data.paidExportsRemaining <= 1000000 &&
+        data.totalExports is int &&
+        data.totalExports >= 0 &&
+        data.totalExports <= 1000000 &&
+        data.subscriptionExpiresAt is int &&
+        data.subscriptionExpiresAt >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentOrder(data) {
+      return data.keys().hasAll([
+          'uid',
+          'userEmail',
+          'userName',
+          'planId',
+          'planName',
+          'amountInr',
+          'utrReference',
+          'paymentMethod',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'userEmail',
+          'userName',
+          'planId',
+          'planName',
+          'amountInr',
+          'utrReference',
+          'paymentMethod',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        isValidId(data.uid) &&
+        data.userEmail is string &&
+        data.userEmail.size() >= 3 &&
+        data.userEmail.size() <= 180 &&
+        data.userName is string &&
+        data.userName.size() <= 80 &&
+        data.planId is string &&
+        isValidPaidPlanId(data.planId) &&
+        data.planName is string &&
+        data.planName.size() >= 1 &&
+        data.planName.size() <= 60 &&
+        data.amountInr is int &&
+        data.amountInr >= 1 &&
+        data.amountInr <= 100000 &&
+        data.utrReference is string &&
+        data.utrReference.size() >= 4 &&
+        data.utrReference.size() <= 64 &&
+        data.utrReference.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.paymentMethod in ['upi', 'payment_link'] &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.adminNote is string &&
+        data.adminNote.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        data.uid is string &&
+        data.uid == adminUid &&
+        isValidId(data.uid) &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 180 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection: /config/{configId} (Public Pricing Plans, Admin-Only Write) ---
+    match /config/{configId} {
+      allow get: if isValidId(configId) && configId == 'monetization';
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(configId) &&
+        configId == 'monetization' &&
+        isValidMonetizationConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() &&
+        isValidId(configId) &&
+        configId == 'monetization' &&
+        isValidMonetizationConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    // --- Collection: /users/{userId} (PII Isolated, Strict Quota Action Updates) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().email == request.auth.token.email &&
+            incoming().planId == 'free' &&
+            incoming().freeExportsUsed == 0 &&
+            incoming().paidExportsRemaining == 0 &&
+            incoming().totalExports == 0 &&
+            incoming().subscriptionExpiresAt == 0
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Developer Admin override (can activate/modify subscriptions & quotas)
+          isAdmin() ||
+          // Tier 2 Action A: Consume 1 free video export
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['freeExportsUsed', 'totalExports', 'updatedAt']) &&
+            incoming().freeExportsUsed == existing().freeExportsUsed + 1 &&
+            incoming().totalExports == existing().totalExports + 1
+          ) ||
+          // Tier 2 Action B: Consume 1 paid video export (or track unlimited export)
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paidExportsRemaining', 'totalExports', 'updatedAt']) &&
+            incoming().totalExports == existing().totalExports + 1 &&
+            (
+              (existing().paidExportsRemaining == -1 && incoming().paidExportsRemaining == -1) ||
+              (existing().paidExportsRemaining > 0 && incoming().paidExportsRemaining == existing().paidExportsRemaining - 1)
+            )
+          ) ||
+          // Tier 2 Action C: Update own display name
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- Collection: /paymentOrders/{orderId} (User Submit Pending, Admin-Only Approve/Reject) ---
+    match /paymentOrders/{orderId} {
+      allow get: if isValidId(orderId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidPaymentOrder(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            incoming().uid == request.auth.uid &&
+            incoming().userEmail == request.auth.token.email &&
+            incoming().status == 'pending' &&
+            incoming().adminNote == '' &&
+            exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidPaymentOrder(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // --- Collection: /admins/{adminUid} (Admin-Only RBAC Registry) ---
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(adminUid) &&
+        isValidAdminRecord(incoming(), adminUid) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+  }
+}

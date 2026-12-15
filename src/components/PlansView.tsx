@@ -1,0 +1,518 @@
+import { useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  LogIn,
+  LogOut,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import {
+  buildUpiPaymentUri,
+  formatInr,
+  sanitizeExternalPaymentUrl,
+  validateUtrReference,
+} from '../engine/monetization';
+import { submitPaymentOrder } from '../firebase/monetizationService';
+import type { SubscriptionPlan } from '../types/monetization';
+
+interface PlansViewProps {
+  onOpenAdmin?: () => void;
+}
+
+export function PlansView({ onOpenAdmin }: PlansViewProps) {
+  const {
+    user,
+    account,
+    isAdmin,
+    config,
+    eligibility,
+    userOrders,
+    authError,
+    signInWithGoogle,
+    signOutUser,
+    refreshAccount,
+  } = useAuth();
+
+  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(null);
+  const [utrInput, setUtrInput] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'payment_link'>('upi');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
+  const [copiedUpi, setCopiedUpi] = useState(false);
+
+  const safePaymentLink = sanitizeExternalPaymentUrl(config.paymentLink);
+
+  const handleCopyUpi = async () => {
+    if (!config.upiId) return;
+    try {
+      await navigator.clipboard.writeText(config.upiId);
+      setCopiedUpi(true);
+      window.setTimeout(() => setCopiedUpi(false), 1800);
+    } catch {
+      // Ignore clipboard restriction
+    }
+  };
+
+  const handleSubmitOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPlan || !user) return;
+    setSubmitError(null);
+    setSubmitSuccess(null);
+
+    const check = validateUtrReference(utrInput);
+    if (!check.valid) {
+      setSubmitError(check.error || 'Invalid UTR reference.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await submitPaymentOrder(user, selectedPlan, check.clean, paymentMethod);
+      await refreshAccount();
+      setSubmitSuccess(
+        `Payment reference ${check.clean} submitted for ${selectedPlan.name} (${formatInr(
+          selectedPlan.priceInr
+        )}). Your subscription will activate once verified.`
+      );
+      setUtrInput('');
+      setSelectedPlan(null);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Could not submit order.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const upiDeepLink =
+    selectedPlan && config.upiId
+      ? buildUpiPaymentUri(
+          config.upiId,
+          config.merchantName,
+          selectedPlan.priceInr,
+          selectedPlan.name
+        )
+      : null;
+
+  return (
+    <main className="flex-1 overflow-y-auto bg-[#0B1120] p-5 md:p-10">
+      <div className="max-w-6xl mx-auto space-y-8">
+        {/* Header & Account Quota Strip */}
+        <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-slate-800">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-2xl md:text-3xl font-bold text-slate-50 tracking-tight">
+              Creator Subscription Plans
+            </h1>
+            <p className="text-sm text-slate-400 max-w-2xl">
+              Every creator gets{' '}
+              <span className="text-slate-100 font-semibold font-mono-tabular">
+                {config.freeVideoLimit} free cartoon video exports
+              </span>{' '}
+              with no duration limit. Upgrade anytime to unlock more exports and Full HD 1080p.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {user ? (
+              <>
+                <div className="text-right">
+                  <div className="text-xs font-semibold text-slate-100">
+                    {account?.displayName || user.email}
+                  </div>
+                  <div className="text-xs text-slate-400 font-mono-tabular">
+                    {eligibility.activePlanName} ·{' '}
+                    {eligibility.mode === 'unlimited'
+                      ? 'Unlimited exports'
+                      : eligibility.mode === 'paid'
+                        ? `${eligibility.remainingPaid} paid left`
+                        : `${eligibility.remainingFree} of ${config.freeVideoLimit} free left`}
+                  </div>
+                </div>
+                {isAdmin && onOpenAdmin && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                    <span>Developer Console</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void signOutUser()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#162036] hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void signInWithGoogle()}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <span>Sign In with Google</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {authError && (
+          <p role="alert" className="text-xs font-medium text-rose-400">
+            {authError}
+          </p>
+        )}
+
+        {submitSuccess && (
+          <div
+            role="status"
+            className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center gap-2.5"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{submitSuccess}</span>
+          </div>
+        )}
+
+        {/* 5 INR Subscription Plan Cards */}
+        <section aria-label="Subscription plans">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-stretch">
+            {config.plans.map((plan) => {
+              const isCurrentPlan =
+                account?.planId === plan.id && eligibility.mode !== 'locked';
+              return (
+                <div
+                  key={plan.id}
+                  data-testid={`plan-card-${plan.priceInr}`}
+                  className={`rounded-xl p-5 flex flex-col justify-between border transition-colors ${
+                    plan.highlight
+                      ? 'bg-[#162139] border-amber-500'
+                      : 'bg-[#11192B] border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="space-y-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-display text-base font-bold text-slate-50">
+                          {plan.name}
+                        </h2>
+                        {plan.highlight && (
+                          <span className="text-[11px] font-semibold text-amber-400">
+                            Popular
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-400">{plan.tagline}</p>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-800/80">
+                      <div className="flex items-baseline gap-1">
+                        <span className="font-display text-3xl font-extrabold text-slate-50 font-mono-tabular">
+                          {formatInr(plan.priceInr)}
+                        </span>
+                        <span className="text-xs text-slate-400 font-mono-tabular">
+                          / {plan.validityDays}d
+                        </span>
+                      </div>
+                      <div className="text-xs text-amber-400 font-medium mt-1 font-mono-tabular">
+                        {plan.videoCredits === -1
+                          ? 'Unlimited exports'
+                          : `${plan.videoCredits} video exports`}{' '}
+                        · {plan.maxResolution}
+                      </div>
+                    </div>
+
+                    <ul className="space-y-2 pt-1">
+                      {plan.perks.map((perk) => (
+                        <li
+                          key={perk}
+                          className="flex items-start gap-2 text-xs text-slate-300 leading-snug"
+                        >
+                          <Check
+                            className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <span>{perk}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="pt-5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubmitError(null);
+                        setSubmitSuccess(null);
+                        setSelectedPlan(plan);
+                      }}
+                      className={`w-full py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        plan.highlight
+                          ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                          : 'bg-slate-800 hover:bg-slate-700 text-slate-100'
+                      }`}
+                    >
+                      {isCurrentPlan
+                        ? `Renew ${formatInr(plan.priceInr)}`
+                        : `Choose ${formatInr(plan.priceInr)}`}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* User Payment Order History */}
+        {user && (
+          <section aria-label="My subscription orders" className="space-y-3 pt-4 border-t border-slate-800">
+            <h2 className="font-display text-base font-bold text-slate-100">
+              Your Payment History
+            </h2>
+
+            {userOrders.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                No subscription payments submitted yet. Select any plan above to upgrade after your{' '}
+                {config.freeVideoLimit} free exports.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[#11192B]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400">
+                      <th className="py-3 px-4 font-semibold">Plan</th>
+                      <th className="py-3 px-4 font-semibold text-right">Amount</th>
+                      <th className="py-3 px-4 font-semibold">UTR / Reference</th>
+                      <th className="py-3 px-4 font-semibold">Status</th>
+                      <th className="py-3 px-4 font-semibold text-right">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {userOrders.map((ord) => (
+                      <tr key={ord.id} className="hover:bg-slate-800/30">
+                        <td className="py-3 px-4 font-medium text-slate-100">{ord.planName}</td>
+                        <td className="py-3 px-4 text-right font-mono-tabular text-slate-100">
+                          {formatInr(ord.amountInr)}
+                        </td>
+                        <td className="py-3 px-4 font-mono-tabular text-slate-300">
+                          {ord.utrReference}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`font-semibold ${
+                              ord.status === 'approved'
+                                ? 'text-emerald-400'
+                                : ord.status === 'rejected'
+                                  ? 'text-rose-400'
+                                  : 'text-amber-400'
+                            }`}
+                          >
+                            {ord.status === 'approved'
+                              ? 'Approved & Active'
+                              : ord.status === 'rejected'
+                                ? `Rejected${ord.adminNote ? ` (${ord.adminNote})` : ''}`
+                                : 'Pending Verification'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-tabular text-slate-400">
+                          {new Date(ord.createdAtMs).toLocaleDateString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+
+      {/* Checkout & UTR Submission Dialog */}
+      {selectedPlan && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="checkout-dialog-title"
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-[#11192B] border border-slate-700 shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+              <div>
+                <h2
+                  id="checkout-dialog-title"
+                  className="font-display text-base font-bold text-slate-50"
+                >
+                  Upgrade to {selectedPlan.name}
+                </h2>
+                <p className="text-xs text-amber-400 font-mono-tabular mt-0.5">
+                  {formatInr(selectedPlan.priceInr)} ·{' '}
+                  {selectedPlan.videoCredits === -1
+                    ? 'Unlimited exports'
+                    : `${selectedPlan.videoCredits} exports`}{' '}
+                  · {selectedPlan.validityDays} days
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPlan(null)}
+                aria-label="Close checkout dialog"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {!user ? (
+                <div className="space-y-4 text-center py-2">
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Sign in with your Google account first so your subscription and video credits
+                    stay synced to your profile.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void signInWithGoogle()}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" aria-hidden="true" />
+                    <span>Sign In with Google to Continue</span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Step 1: Pay Owner via UPI or Payment Link */}
+                  <div className="space-y-3 p-4 rounded-xl bg-[#0B1120] border border-slate-800">
+                    <div className="text-xs font-semibold text-slate-200">
+                      Step 1: Pay {formatInr(selectedPlan.priceInr)} to {config.merchantName}
+                    </div>
+
+                    {config.upiId ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#162036] border border-slate-700">
+                          <span className="text-xs font-mono-tabular text-slate-100 truncate">
+                            {config.upiId}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyUpi()}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 hover:text-amber-300 shrink-0 cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{copiedUpi ? 'Copied' : 'Copy UPI'}</span>
+                          </button>
+                        </div>
+
+                        {upiDeepLink && (
+                          <a
+                            href={upiDeepLink}
+                            className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 transition-colors"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                            <span>Pay {formatInr(selectedPlan.priceInr)} via UPI App</span>
+                          </a>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        UPI ID has not been configured yet by the app owner. Contact{' '}
+                        <span className="text-slate-200">{config.supportContact}</span> for payment
+                        details, then enter your transaction reference below.
+                      </p>
+                    )}
+
+                    {safePaymentLink && (
+                      <a
+                        href={safePaymentLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#162036] hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-100 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                        <span>Open Online Payment Checkout</span>
+                      </a>
+                    )}
+                  </div>
+
+                  {/* Step 2: Submit UTR / Transaction ID */}
+                  <form onSubmit={handleSubmitOrder} className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor="checkout-method"
+                        className="block text-xs font-medium text-slate-300 mb-1"
+                      >
+                        Payment Method Used
+                      </label>
+                      <select
+                        id="checkout-method"
+                        value={paymentMethod}
+                        onChange={(e) =>
+                          setPaymentMethod(e.target.value as 'upi' | 'payment_link')
+                        }
+                        className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                      >
+                        <option value="upi">UPI (PhonePe / GPay / Paytm / BHIM)</option>
+                        <option value="payment_link">Online Payment Link</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="checkout-utr-input"
+                        className="block text-xs font-medium text-slate-300 mb-1"
+                      >
+                        Step 2: Enter UTR / Transaction Reference ID
+                      </label>
+                      <input
+                        id="checkout-utr-input"
+                        type="text"
+                        required
+                        minLength={4}
+                        maxLength={64}
+                        value={utrInput}
+                        onChange={(e) => {
+                          setUtrInput(e.target.value);
+                          if (submitError) setSubmitError(null);
+                        }}
+                        placeholder="e.g. 423512345678"
+                        className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs font-mono-tabular text-slate-100 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+
+                    {submitError && (
+                      <p role="alert" className="text-xs font-medium text-rose-400">
+                        {submitError}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlan(null)}
+                        className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        {submitting ? 'Submitting...' : 'Submit Payment Proof'}
+                      </button>
+                    </div>
+                  </form>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

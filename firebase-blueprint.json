@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "MonetizationConfig": {
+      "title": "MonetizationConfig",
+      "description": "Global monetization settings controlled exclusively by the owner developer admin, including free video export limit, UPI payout details, and the 5 INR subscription plans.",
+      "type": "object",
+      "properties": {
+        "freeVideoLimit": {
+          "type": "integer",
+          "description": "Number of free video exports allowed per user before requiring a subscription."
+        },
+        "upiId": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9._\\-@]+$",
+          "description": "Owner UPI ID for receiving direct subscription payments."
+        },
+        "merchantName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display merchant or studio name shown on payment screens."
+        },
+        "paymentLink": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional external payment checkout link (e.g. Razorpay/Cashfree)."
+        },
+        "supportContact": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Owner support email or WhatsApp contact for payment queries."
+        },
+        "plans": {
+          "type": "array",
+          "description": "List of 5 subscription plans (INR 99, 199, 299, 350, 849)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last admin update."
+        }
+      },
+      "required": [
+        "freeVideoLimit",
+        "upiId",
+        "merchantName",
+        "paymentLink",
+        "supportContact",
+        "plans",
+        "updatedAt"
+      ]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Per-user account tracking free exports used, active subscription plan, remaining paid export credits, and expiry timestamp.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180,
+          "description": "Verified Google email address (PII)."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "User display name."
+        },
+        "planId": {
+          "type": "string",
+          "enum": ["free", "plan_99", "plan_199", "plan_299", "plan_350", "plan_849"],
+          "description": "Current active subscription plan identifier."
+        },
+        "freeExportsUsed": {
+          "type": "integer",
+          "description": "Count of free video exports already consumed."
+        },
+        "paidExportsRemaining": {
+          "type": "integer",
+          "description": "Remaining paid exports (-1 means unlimited while subscription is active)."
+        },
+        "totalExports": {
+          "type": "integer",
+          "description": "Lifetime video exports completed by this user."
+        },
+        "subscriptionExpiresAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds when paid subscription expires (0 if free)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable account creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last account update server timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "planId",
+        "freeExportsUsed",
+        "paidExportsRemaining",
+        "totalExports",
+        "subscriptionExpiresAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentOrder": {
+      "title": "PaymentOrder",
+      "description": "Subscription purchase order submitted by a user with payment reference for admin verification and revenue accounting.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Purchasing user UID."
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180,
+          "description": "Purchasing user email (PII)."
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Purchasing user display name."
+        },
+        "planId": {
+          "type": "string",
+          "enum": ["plan_99", "plan_199", "plan_299", "plan_350", "plan_849"],
+          "description": "Requested subscription plan ID."
+        },
+        "planName": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Human-readable name of the requested plan."
+        },
+        "amountInr": {
+          "type": "integer",
+          "description": "Plan price in Indian Rupees."
+        },
+        "utrReference": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UPI UTR or payment transaction reference entered by user."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["upi", "payment_link"],
+          "description": "Payment channel used by the subscriber."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Verification status managed exclusively by the developer admin."
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional note recorded by the admin on approval or rejection."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable order submission server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last order status update server timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "userEmail",
+        "userName",
+        "planId",
+        "planName",
+        "amountInr",
+        "utrReference",
+        "paymentMethod",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Allowlisted secondary developer admin record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180,
+          "description": "Admin email."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/MonetizationConfig" },
+      "description": "Stores global monetization plans, free video quota, and merchant payout settings at /config/monetization."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Stores each creator's private profile, free video export counter, and active subscription state."
+    },
+    "/paymentOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/PaymentOrder" },
+      "description": "Stores subscription purchase requests with UTR references for admin approval and revenue analytics."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Stores allowlisted backend developer admin records."
+    }
+  }
+}
