@@ -37,15 +37,15 @@ test('sanitizeSceneDuration enforces minimum without any upper time limit', () =
 test('resolveTimeToScene maps global timestamps and transition windows accurately', () => {
   const project = createStarterProject();
   const starts = getSceneStartTimes(project.scenes);
-  assert.deepEqual(starts, [0, 5, 11, 17]);
+  assert.deepEqual(starts, [0, 7, 15, 23]);
 
-  const atStart = resolveTimeToScene(project.scenes, 2.5);
+  const atStart = resolveTimeToScene(project.scenes, 3.5);
   assert.ok(atStart);
   assert.equal(atStart.sceneIndex, 0);
-  assert.equal(atStart.localTime, 2.5);
+  assert.equal(atStart.localTime, 3.5);
   assert.equal(atStart.progress, 0.5);
 
-  const inTransition = resolveTimeToScene(project.scenes, 5.2);
+  const inTransition = resolveTimeToScene(project.scenes, 7.2);
   assert.ok(inTransition);
   assert.equal(inTransition.sceneIndex, 1);
   assert.ok(inTransition.transitionProgress > 0 && inTransition.transitionProgress < 1);

@@ -302,7 +302,7 @@ export function createStarterProject(): CartoonProject {
     {
       id: 'scene-1',
       title: 'Village Morning',
-      duration: 5,
+      duration: 7,
       backdrop: 'village',
       characters: [raju1, chinki1],
       speakerId: raju1.id,
@@ -315,7 +315,7 @@ export function createStarterProject(): CartoonProject {
     {
       id: 'scene-2',
       title: 'Entering the Forest',
-      duration: 6,
+      duration: 8,
       backdrop: 'forest',
       characters: [raju2, chinki2, sheru2],
       speakerId: chinki2.id,
@@ -328,7 +328,7 @@ export function createStarterProject(): CartoonProject {
     {
       id: 'scene-3',
       title: 'Sheru Shares the Map',
-      duration: 6,
+      duration: 8,
       backdrop: 'forest',
       characters: [sheru3, chintu3],
       speakerId: sheru3.id,
@@ -341,7 +341,7 @@ export function createStarterProject(): CartoonProject {
     {
       id: 'scene-4',
       title: 'Sunset Celebration',
-      duration: 5,
+      duration: 7,
       backdrop: 'beach',
       characters: [raju4, chinki4, sheru4],
       speakerId: chinki4.id,

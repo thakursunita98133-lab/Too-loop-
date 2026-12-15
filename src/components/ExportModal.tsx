@@ -41,7 +41,9 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
 
   const totalDuration = getTotalDuration(project.scenes);
   const isRendering =
-    progress?.status === 'rendering' || progress?.status === 'finalizing';
+    progress?.status === 'preparing_voices' ||
+    progress?.status === 'rendering' ||
+    progress?.status === 'finalizing';
 
   useEffect(() => {
     return () => {
@@ -306,7 +308,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
                 </label>
 
                 <label className="flex items-center justify-between text-xs text-slate-200 cursor-pointer">
-                  <span>Include Voiceovers & Cartoon Voice Synth</span>
+                  <span>Include AI Character Voices & Voiceovers</span>
                   <input
                     type="checkbox"
                     checked={settings.includeVoiceAudio}
@@ -348,9 +350,11 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
             <div className="space-y-4 py-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-100">
-                  {progress.status === 'finalizing'
-                    ? 'Finalizing video file...'
-                    : `Rendering Scene ${progress.sceneIndex + 1} of ${progress.sceneCount}`}
+                  {progress.status === 'preparing_voices'
+                    ? `Generating character voice ${progress.voicePrepCurrent ?? 1} of ${progress.voicePrepTotal ?? progress.sceneCount}...`
+                    : progress.status === 'finalizing'
+                      ? 'Finalizing video file...'
+                      : `Rendering Scene ${progress.sceneIndex + 1} of ${progress.sceneCount}`}
                 </span>
                 <span className="font-mono-tabular text-amber-400 font-semibold">
                   {progress.percent}%

@@ -25,7 +25,17 @@ export function loadSavedProjects(): CartoonProject[] {
 
 export function saveAllProjects(projects: CartoonProject[]): void {
   try {
-    window.localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+    const compact = projects.map((proj) => ({
+      ...proj,
+      scenes: proj.scenes.map((scene) => {
+        if (scene.audio?.isGeneratedVoice && scene.audio.dataUrl) {
+          const { dataUrl: _omitted, ...metaOnly } = scene.audio;
+          return { ...scene, audio: metaOnly };
+        }
+        return scene;
+      }),
+    }));
+    window.localStorage.setItem(PROJECTS_KEY, JSON.stringify(compact));
   } catch {
     // Ignore storage quota errors cleanly
   }

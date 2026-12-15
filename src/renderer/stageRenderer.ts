@@ -3,6 +3,7 @@ import {
   computeCharacterX,
   computeMouthShape,
 } from '../engine/animation';
+import { selectDialoguePage } from '../engine/dialogueLayout';
 import type { Scene, TimelineLookup } from '../types/studio';
 import { drawBackdrop } from './backdrops';
 import { drawCartoonCharacter } from './characterRenderer';
@@ -12,7 +13,7 @@ function wrapTextLines(
   text: string,
   maxWidth: number
 ): string[] {
-  const words = text.trim().split(/\s+/);
+  const words = text.trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
 
@@ -26,7 +27,7 @@ function wrapTextLines(
     }
   }
   if (current) lines.push(current);
-  return lines.slice(0, 4);
+  return lines;
 }
 
 function drawSpeechBubble(
@@ -36,19 +37,23 @@ function drawSpeechBubble(
   anchorX: number,
   anchorY: number,
   width: number,
-  height: number
+  height: number,
+  progress: number
 ) {
   if (!text.trim()) return;
   const fontSize = Math.max(17, Math.round(height * 0.032));
   const paddingX = Math.round(width * 0.022);
   const paddingY = Math.round(height * 0.018);
-  const maxBoxW = Math.min(width * 0.56, 560);
+  const maxBoxW = Math.min(width * 0.62, 600);
 
   ctx.save();
   ctx.font = `600 ${fontSize}px "DM Sans", sans-serif`;
-  const lines = wrapTextLines(ctx, text, maxBoxW - paddingX * 2);
+  const allLines = wrapTextLines(ctx, text, maxBoxW - paddingX * 2);
+  const { lines, pageIndex, totalPages } = selectDialoguePage(allLines, 3, progress);
+  const headerLabel =
+    totalPages > 1 ? `${speakerName} (${pageIndex + 1}/${totalPages})` : speakerName;
   const widest = Math.max(
-    ctx.measureText(speakerName).width + 24,
+    ctx.measureText(headerLabel).width + 24,
     ...lines.map((l) => ctx.measureText(l).width)
   );
   const boxW = Math.min(maxBoxW, Math.max(190, widest + paddingX * 2));
@@ -97,7 +102,7 @@ function drawSpeechBubble(
   // Speaker Name header
   ctx.fillStyle = '#EA580C';
   ctx.font = `700 ${Math.round(fontSize * 0.78)}px "Plus Jakarta Sans", sans-serif`;
-  ctx.fillText(speakerName, boxX + paddingX, boxY + paddingY + fontSize * 0.72);
+  ctx.fillText(headerLabel, boxX + paddingX, boxY + paddingY + fontSize * 0.72);
 
   // Dialogue text
   ctx.fillStyle = '#0F172A';
@@ -113,14 +118,16 @@ function drawBottomSubtitle(
   speakerName: string | null,
   text: string,
   width: number,
-  height: number
+  height: number,
+  progress: number
 ) {
   if (!text.trim()) return;
   const fontSize = Math.max(18, Math.round(height * 0.034));
   ctx.save();
   ctx.font = `600 ${fontSize}px "DM Sans", sans-serif`;
   const display = speakerName ? `${speakerName}: ${text}` : text;
-  const lines = wrapTextLines(ctx, display, width * 0.82);
+  const allLines = wrapTextLines(ctx, display, width * 0.82);
+  const { lines } = selectDialoguePage(allLines, 2, progress);
   const lineH = fontSize * 1.35;
   const padX = 24;
   const padY = 12;
@@ -218,7 +225,16 @@ export function renderSingleScene(
     const anchorX = speakerAnchor ? speakerAnchor.x : width * 0.5;
     const anchorY = speakerAnchor ? speakerAnchor.y : height * 0.34;
     const speakerName = speakerAnchor ? speakerAnchor.name : 'Narrator';
-    drawSpeechBubble(ctx, speakerName, scene.dialogue, anchorX, anchorY, width, height);
+    drawSpeechBubble(
+      ctx,
+      speakerName,
+      scene.dialogue,
+      anchorX,
+      anchorY,
+      width,
+      height,
+      progress
+    );
   }
 
   ctx.restore();
@@ -229,7 +245,14 @@ export function renderSingleScene(
     scene.dialogue.trim()
   ) {
     const speaker = scene.characters.find((c) => c.id === scene.speakerId);
-    drawBottomSubtitle(ctx, speaker?.name ?? null, scene.dialogue, width, height);
+    drawBottomSubtitle(
+      ctx,
+      speaker?.name ?? null,
+      scene.dialogue,
+      width,
+      height,
+      progress
+    );
   }
 }
 

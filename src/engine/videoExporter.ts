@@ -1,7 +1,15 @@
 import { renderTimelineFrame } from '../renderer/stageRenderer';
-import type { CartoonProject, ExportSettings } from '../types/studio';
+import type { CartoonProject, ExportSettings, Scene } from '../types/studio';
+import { measureAudioDataUrlDuration } from './audioDuration';
 import { StudioAudioEngine } from './audioEngine';
 import { getTotalDuration, resolveTimeToScene } from './timeline';
+import { computeAutoFitDuration } from './voiceProfiles';
+import {
+  buildSceneAudioFromClip,
+  generateSceneVoice,
+  getCachedSceneVoice,
+  hasCustomUploadedVoice,
+} from './voiceService';
 
 export interface ExportProgress {
   percent: number;
@@ -9,7 +17,15 @@ export interface ExportProgress {
   totalDuration: number;
   sceneIndex: number;
   sceneCount: number;
-  status: 'rendering' | 'finalizing' | 'complete' | 'cancelled' | 'error';
+  status:
+    | 'preparing_voices'
+    | 'rendering'
+    | 'finalizing'
+    | 'complete'
+    | 'cancelled'
+    | 'error';
+  voicePrepCurrent?: number;
+  voicePrepTotal?: number;
   errorMessage?: string;
 }
 
@@ -59,9 +75,95 @@ async function preloadCustomImages(project: CartoonProject): Promise<Map<string,
 }
 
 /**
+ * Ensures every speaking scene has its real AI character voice cached & attached
+ * before MediaRecorder starts so exported WebM videos include spoken character dialogue.
+ */
+async function prepareScenesWithCharacterVoices(
+  scenes: Scene[],
+  totalDuration: number,
+  includeAiVoices: boolean,
+  onProgress: (progress: ExportProgress) => void,
+  abortSignal: AbortSignal
+): Promise<Scene[]> {
+  const resolved: Scene[] = [...scenes];
+  const pendingIndices: number[] = [];
+
+  for (let i = 0; i < scenes.length; i += 1) {
+    const scene = scenes[i];
+
+    // 1. Customer's own recorded or uploaded voiceover: measure & fit duration so it NEVER cuts off!
+    if (hasCustomUploadedVoice(scene) && scene.audio?.dataUrl) {
+      const measuredSec =
+        scene.audio.durationSec && scene.audio.durationSec > 0
+          ? scene.audio.durationSec
+          : await measureAudioDataUrlDuration(scene.audio.dataUrl);
+      if (measuredSec > 0) {
+        resolved[i] = {
+          ...scene,
+          duration: computeAutoFitDuration(scene.duration, measuredSec),
+          audio: { ...scene.audio, durationSec: measuredSec },
+        };
+      }
+      continue;
+    }
+
+    if (!includeAiVoices || !scene.dialogue.trim() || scene.voiceStyle === 'none') {
+      continue;
+    }
+
+    // 2. Cached Gemini AI character voice: attach & auto-fit scene duration so dialogue finishes completely!
+    const cached = await getCachedSceneVoice(scene);
+    if (cached) {
+      resolved[i] = {
+        ...scene,
+        duration: computeAutoFitDuration(scene.duration, cached.durationSec),
+        audio: buildSceneAudioFromClip(cached, scene.audio?.volume ?? 1),
+      };
+    } else {
+      pendingIndices.push(i);
+    }
+  }
+
+  for (let k = 0; k < pendingIndices.length; k += 1) {
+    if (abortSignal.aborted) {
+      throw new Error('Export cancelled');
+    }
+    const sceneIdx = pendingIndices[k];
+    const scene = resolved[sceneIdx];
+
+    onProgress({
+      percent: Math.round((k / Math.max(1, pendingIndices.length)) * 100),
+      currentTime: 0,
+      totalDuration,
+      sceneIndex: sceneIdx,
+      sceneCount: scenes.length,
+      status: 'preparing_voices',
+      voicePrepCurrent: k + 1,
+      voicePrepTotal: pendingIndices.length,
+    });
+
+    try {
+      const clip = await generateSceneVoice(scene, { signal: abortSignal });
+      resolved[sceneIdx] = {
+        ...scene,
+        duration: computeAutoFitDuration(scene.duration, clip.durationSec),
+        audio: buildSceneAudioFromClip(clip, scene.audio?.volume ?? 1),
+      };
+    } catch (err) {
+      if (abortSignal.aborted) {
+        throw new Error('Export cancelled');
+      }
+      console.warn(`Skipped AI voice for scene ${sceneIdx + 1}:`, err);
+    }
+  }
+
+  return resolved;
+}
+
+/**
  * Exports an unlimited-length cartoon project into a downloadable WebM video file
- * by streaming frames directly from an offscreen HD canvas + mixed Web Audio track.
- * Chunks are flushed every second so long multi-minute/hour videos never hit fixed caps.
+ * by streaming frames directly from an offscreen HD canvas + mixed Web Audio track
+ * (BGM + real Gemini AI character voices + recorded voiceovers).
  */
 export async function exportProjectToVideo(
   project: CartoonProject,
@@ -73,7 +175,22 @@ export async function exportProjectToVideo(
     throw new Error('Video recording (MediaRecorder) is not supported in this browser.');
   }
 
-  const totalDuration = getTotalDuration(project.scenes);
+  const baseDuration = getTotalDuration(project.scenes);
+  const scenesToExport = settings.includeVoiceAudio
+    ? await prepareScenesWithCharacterVoices(
+        project.scenes,
+        baseDuration,
+        project.voiceSynthEnabled,
+        onProgress,
+        abortSignal
+      )
+    : project.scenes;
+
+  if (abortSignal.aborted) {
+    throw new Error('Export cancelled');
+  }
+
+  const totalDuration = getTotalDuration(scenesToExport);
   const isVertical = project.aspectRatio === '9:16';
   const baseShort = settings.resolution === '1080p' ? 1080 : 720;
   const baseLong = settings.resolution === '1080p' ? 1920 : 1280;
@@ -178,7 +295,7 @@ export async function exportProjectToVideo(
   });
 
   // Render first frame before starting recorder so frame 0 is never black
-  const initialLookup = resolveTimeToScene(project.scenes, 0);
+  const initialLookup = resolveTimeToScene(scenesToExport, 0);
   if (initialLookup) {
     renderTimelineFrame(ctx, initialLookup, width, height, {
       isPlaying: true,
@@ -210,7 +327,7 @@ export async function exportProjectToVideo(
           currentTime: 0,
           totalDuration,
           sceneIndex: 0,
-          sceneCount: project.scenes.length,
+          sceneCount: scenesToExport.length,
           status: 'cancelled',
         });
         reject(new Error('Export cancelled'));
@@ -219,7 +336,7 @@ export async function exportProjectToVideo(
 
       const elapsedSec = ((performance.now() - startWall) / 1000) * speed;
       const clampedTime = Math.min(elapsedSec, totalDuration);
-      const lookup = resolveTimeToScene(project.scenes, clampedTime);
+      const lookup = resolveTimeToScene(scenesToExport, clampedTime);
 
       if (lookup) {
         if (lookup.sceneIndex !== lastSceneIndex) {
@@ -230,6 +347,7 @@ export async function exportProjectToVideo(
               toStream: true,
               useBrowserTts: false,
               voiceSynthEnabled: project.voiceSynthEnabled,
+              autoGenerateAiVoice: false,
             });
           }
         }
@@ -245,7 +363,7 @@ export async function exportProjectToVideo(
           currentTime: clampedTime,
           totalDuration,
           sceneIndex: lookup.sceneIndex,
-          sceneCount: project.scenes.length,
+          sceneCount: scenesToExport.length,
           status: 'rendering',
         });
       }
@@ -255,8 +373,8 @@ export async function exportProjectToVideo(
           percent: 100,
           currentTime: totalDuration,
           totalDuration,
-          sceneIndex: project.scenes.length - 1,
-          sceneCount: project.scenes.length,
+          sceneIndex: scenesToExport.length - 1,
+          sceneCount: scenesToExport.length,
           status: 'finalizing',
         });
         if (recorder.state === 'recording') {
@@ -269,7 +387,7 @@ export async function exportProjectToVideo(
             if (recorder.state !== 'inactive') {
               recorder.stop();
             }
-          }, 120);
+          }, 350);
         }
         stopPromise
           .then((result) => {
@@ -277,8 +395,8 @@ export async function exportProjectToVideo(
               percent: 100,
               currentTime: totalDuration,
               totalDuration,
-              sceneIndex: project.scenes.length - 1,
-              sceneCount: project.scenes.length,
+              sceneIndex: scenesToExport.length - 1,
+              sceneCount: scenesToExport.length,
               status: 'complete',
             });
             resolve(result);

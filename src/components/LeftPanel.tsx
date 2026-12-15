@@ -18,6 +18,7 @@ interface LeftPanelProps {
   onClearCustomBackdrop: () => void;
   onUpdateProjectAudio: (patch: Partial<CartoonProject>) => void;
   onUpdateSceneAudio: (audio: Scene['audio']) => void;
+  onAttachCustomVoiceover: (dataUrl: string, fileName: string) => void;
 }
 
 export function LeftPanel({
@@ -33,6 +34,7 @@ export function LeftPanel({
   onClearCustomBackdrop,
   onUpdateProjectAudio,
   onUpdateSceneAudio,
+  onAttachCustomVoiceover,
 }: LeftPanelProps) {
   const [tab, setTab] = useState<LeftTab>('cast');
   const [isRecording, setIsRecording] = useState(false);
@@ -61,11 +63,7 @@ export function LeftPanel({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        onUpdateSceneAudio({
-          dataUrl: reader.result,
-          fileName: file.name,
-          volume: 1,
-        });
+        onAttachCustomVoiceover(reader.result, file.name);
       }
     };
     reader.readAsDataURL(file);
@@ -98,11 +96,7 @@ export function LeftPanel({
         const reader = new FileReader();
         reader.onload = () => {
           if (typeof reader.result === 'string') {
-            onUpdateSceneAudio({
-              dataUrl: reader.result,
-              fileName: `Voice Recording (${scene.title})`,
-              volume: 1,
-            });
+            onAttachCustomVoiceover(reader.result, `My Voiceover (${scene.title})`);
           }
         };
         reader.readAsDataURL(blob);
@@ -417,7 +411,7 @@ export function LeftPanel({
               <h2 className="text-xs font-semibold text-slate-300">Episode Sound Mix</h2>
 
               <label className="flex items-center justify-between gap-3 text-xs text-slate-200 cursor-pointer">
-                <span>Cartoon Voice Synth</span>
+                <span>AI Character Voices</span>
                 <input
                   type="checkbox"
                   checked={project.voiceSynthEnabled}

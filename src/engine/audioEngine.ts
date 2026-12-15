@@ -1,4 +1,10 @@
 import type { CartoonProject, Scene, VoiceStyle } from '../types/studio';
+import {
+  generateSceneVoice,
+  getCachedSceneVoice,
+  hasCustomUploadedVoice,
+  type GeneratedVoiceClip,
+} from './voiceService';
 
 const BGM_MELODIES: Record<CartoonProject['bgmMood'], number[]> = {
   playful: [261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 392.0],
@@ -7,9 +13,19 @@ const BGM_MELODIES: Record<CartoonProject['bgmMood'], number[]> = {
   mystery: [220.0, 261.63, 311.13, 293.66, 220.0, 246.94, 261.63, 196.0],
 };
 
+export interface PlaySceneAudioOptions {
+  toSpeakers: boolean;
+  toStream: boolean;
+  useBrowserTts: boolean;
+  voiceSynthEnabled: boolean;
+  /** When true, automatically fetches Gemini AI character voice if not yet cached */
+  autoGenerateAiVoice?: boolean;
+  onVoiceGenerated?: (sceneId: string, clip: GeneratedVoiceClip) => void;
+}
+
 /**
- * Lightweight Web Audio synthesizer for cartoon background melody and
- * optional recorded/uploaded scene voiceover playback + MediaStream mixing for video export.
+ * Web Audio engine for cartoon background melody, real Gemini AI character voices,
+ * and recorded/uploaded voiceovers + MediaStream mixing for video export.
  */
 export class StudioAudioEngine {
   private ctx: AudioContext | null = null;
@@ -18,6 +34,7 @@ export class StudioAudioEngine {
   private activeSources: AudioBufferSourceNode[] = [];
   private streamDest: MediaStreamAudioDestinationNode | null = null;
   private keepaliveOsc: OscillatorNode | null = null;
+  private scenePlayToken = 0;
 
   private ensureContext(): AudioContext {
     if (!this.ctx) {
@@ -108,7 +125,7 @@ export class StudioAudioEngine {
       osc.type = mood === 'mystery' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(freq, ctx.currentTime);
 
-      const peak = Math.max(0.01, Math.min(0.22, volume * 0.28));
+      const peak = Math.max(0.01, Math.min(0.18, volume * 0.22));
       gain.gain.setValueAtTime(0.0001, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(peak, ctx.currentTime + 0.04);
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.42);
@@ -130,49 +147,105 @@ export class StudioAudioEngine {
     }
   }
 
-  /**
-   * Plays a scene's uploaded/recorded audio clip, OR synthesizes expressive cartoon
-   * voice chimes / browser speech synthesis during live preview.
-   */
-  public async playSceneAudio(
-    scene: Scene,
-    options: {
-      toSpeakers: boolean;
-      toStream: boolean;
-      useBrowserTts: boolean;
-      voiceSynthEnabled: boolean;
-    }
-  ) {
-    this.stopSceneAudio();
-    const ctx = this.ensureContext();
+  private async playDecodedDataUrl(
+    dataUrl: string,
+    volume: number,
+    options: { toSpeakers: boolean; toStream: boolean },
+    token: number
+  ): Promise<boolean> {
+    try {
+      const ctx = this.ensureContext();
+      const res = await fetch(dataUrl);
+      const arrayBuf = await res.arrayBuffer();
+      if (token !== this.scenePlayToken) return false;
+      const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+      if (token !== this.scenePlayToken) return false;
 
-    if (scene.audio?.dataUrl) {
-      try {
-        const res = await fetch(scene.audio.dataUrl);
-        const arrayBuf = await res.arrayBuffer();
-        const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
-        const source = ctx.createBufferSource();
-        const gain = ctx.createGain();
-        source.buffer = decoded;
-        gain.gain.value = scene.audio.volume ?? 1;
-        source.connect(gain);
-        this.connectOutput(gain, options.toSpeakers, options.toStream);
-        source.start(0);
-        this.activeSources.push(source);
-        return;
-      } catch {
-        // Fall back gracefully if audio clip fails decoding
-      }
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = decoded;
+      gain.gain.value = volume;
+      source.connect(gain);
+      this.connectOutput(gain, options.toSpeakers, options.toStream);
+      source.start(0);
+      this.activeSources.push(source);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Plays a standalone preview of a character voice WAV clip in the studio inspector.
+   */
+  public async playClipPreview(dataUrl: string, volume = 1): Promise<boolean> {
+    this.stopSceneAudio();
+    const token = this.scenePlayToken;
+    return this.playDecodedDataUrl(
+      dataUrl,
+      volume,
+      { toSpeakers: true, toStream: false },
+      token
+    );
+  }
+
+  /**
+   * Plays a scene's custom voiceover OR its real Gemini AI character voice
+   * (hydrating from cache or generating on demand), with browser TTS fallback if offline.
+   */
+  public async playSceneAudio(scene: Scene, options: PlaySceneAudioOptions) {
+    this.stopSceneAudio();
+    const token = this.scenePlayToken;
+
+    // 1. User's own mic recording or uploaded audio always takes top priority
+    if (hasCustomUploadedVoice(scene) && scene.audio?.dataUrl) {
+      const ok = await this.playDecodedDataUrl(
+        scene.audio.dataUrl,
+        scene.audio.volume ?? 1,
+        options,
+        token
+      );
+      if (ok) return;
     }
 
     if (!options.voiceSynthEnabled || scene.voiceStyle === 'none' || !scene.dialogue.trim()) {
       return;
     }
 
-    // Play subtle cartoon syllable voice synth into Web Audio (works in both preview & WebM export!)
-    this.scheduleCartoonSyllables(scene.dialogue, scene.voiceStyle, scene.duration, options);
+    // 2. Real Gemini AI character voice from memory / IndexedDB cache
+    const cached = await getCachedSceneVoice(scene);
+    if (token !== this.scenePlayToken) return;
+    if (cached) {
+      const ok = await this.playDecodedDataUrl(
+        cached.dataUrl,
+        scene.audio?.volume ?? 1,
+        options,
+        token
+      );
+      if (ok) return;
+    }
 
-    // Additionally speak via browser SpeechSynthesis in live preview if available
+    // 3. Generate character voice automatically on demand during live preview
+    if (options.autoGenerateAiVoice) {
+      try {
+        const clip = await generateSceneVoice(scene);
+        if (token !== this.scenePlayToken) return;
+        options.onVoiceGenerated?.(scene.id, clip);
+        const ok = await this.playDecodedDataUrl(
+          clip.dataUrl,
+          scene.audio?.volume ?? 1,
+          options,
+          token
+        );
+        if (ok) return;
+      } catch {
+        // Fall back to browser SpeechSynthesis below if offline/unreachable
+      }
+    }
+
+    if (token !== this.scenePlayToken) return;
+
+    // 4. Offline browser SpeechSynthesis fallback (live preview only)
     if (options.useBrowserTts && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -186,7 +259,7 @@ export class StudioAudioEngine {
           none: 1,
         };
         utter.pitch = pitchMap[scene.voiceStyle] ?? 1.1;
-        utter.rate = 1.05;
+        utter.rate = 1.02;
         window.speechSynthesis.speak(utter);
       } catch {
         // Ignore if speechSynthesis is restricted
@@ -194,50 +267,8 @@ export class StudioAudioEngine {
     }
   }
 
-  private scheduleCartoonSyllables(
-    dialogue: string,
-    style: VoiceStyle,
-    sceneDuration: number,
-    options: { toSpeakers: boolean; toStream: boolean }
-  ) {
-    const ctx = this.ensureContext();
-    const baseFreq: Record<VoiceStyle, number> = {
-      boy: 330,
-      girl: 430,
-      deep: 165,
-      funny: 510,
-      robot: 240,
-      none: 0,
-    };
-    const freq0 = baseFreq[style];
-    if (!freq0) return;
-
-    const words = dialogue.trim().split(/\s+/).slice(0, 28);
-    const maxSpan = Math.max(0.5, sceneDuration * 0.84);
-    const step = Math.min(0.24, maxSpan / Math.max(1, words.length));
-
-    words.forEach((word, idx) => {
-      const startTime = ctx.currentTime + idx * step;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = style === 'robot' ? 'square' : 'triangle';
-      const pitchVar = ((word.charCodeAt(0) % 7) - 3) * 18;
-      osc.frequency.setValueAtTime(freq0 + pitchVar, startTime);
-      osc.frequency.exponentialRampToValueAtTime(freq0 + pitchVar * 0.4 + 24, startTime + step * 0.65);
-
-      const amp = options.toStream ? 0.06 : 0.035;
-      gain.gain.setValueAtTime(0.0001, startTime);
-      gain.gain.exponentialRampToValueAtTime(amp, startTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + step * 0.78);
-
-      osc.connect(gain);
-      this.connectOutput(gain, options.toSpeakers, options.toStream);
-      osc.start(startTime);
-      osc.stop(startTime + step * 0.8);
-    });
-  }
-
   public stopSceneAudio() {
+    this.scenePlayToken += 1;
     for (const src of this.activeSources) {
       try {
         src.stop();

@@ -1,6 +1,7 @@
-import { ArrowLeft, ArrowRight, Copy, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, Loader2, Plus, Trash2, Volume2 } from 'lucide-react';
 import { BACKDROPS } from '../data/presets';
 import { formatTimecode, getSceneStartTimes, getTotalDuration } from '../engine/timeline';
+import { hasCustomUploadedVoice, hasMatchingGeneratedVoice } from '../engine/voiceService';
 import type { Scene } from '../types/studio';
 
 interface TimelineStripProps {
@@ -8,6 +9,7 @@ interface TimelineStripProps {
   scenes: Scene[];
   activeSceneIndex: number;
   currentTime: number;
+  voiceAllProgress: { current: number; total: number } | null;
   onRenameProject: (title: string) => void;
   onSelectScene: (index: number) => void;
   onSeekGlobalTime: (time: number) => void;
@@ -15,6 +17,7 @@ interface TimelineStripProps {
   onDuplicateScene: () => void;
   onDeleteScene: () => void;
   onMoveScene: (fromIndex: number, toIndex: number) => void;
+  onGenerateAllVoices: () => void;
 }
 
 export function TimelineStrip({
@@ -22,6 +25,7 @@ export function TimelineStrip({
   scenes,
   activeSceneIndex,
   currentTime,
+  voiceAllProgress,
   onRenameProject,
   onSelectScene,
   onSeekGlobalTime,
@@ -29,6 +33,7 @@ export function TimelineStrip({
   onDuplicateScene,
   onDeleteScene,
   onMoveScene,
+  onGenerateAllVoices,
 }: TimelineStripProps) {
   const totalDuration = getTotalDuration(scenes);
   const sceneStarts = getSceneStartTimes(scenes);
@@ -59,6 +64,28 @@ export function TimelineStrip({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="voice-all-btn"
+            disabled={voiceAllProgress !== null}
+            onClick={onGenerateAllVoices}
+            title="Generate AI character voices for all scenes"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 disabled:opacity-60 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+          >
+            {voiceAllProgress ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                <span>
+                  Voicing {voiceAllProgress.current}/{voiceAllProgress.total}
+                </span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Voice All</span>
+              </>
+            )}
+          </button>
           <button
             type="button"
             onClick={onAddScene}
@@ -149,9 +176,19 @@ export function TimelineStrip({
                       {idx + 1}. {scene.title}
                     </span>
                   </div>
-                  <span className="text-[11px] font-mono-tabular text-amber-400 shrink-0">
-                    {scene.duration}s
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {(hasMatchingGeneratedVoice(scene) ||
+                      hasCustomUploadedVoice(scene) ||
+                      Boolean(scene.audio?.voiceSignature)) && (
+                      <Volume2
+                        className="w-3 h-3 text-emerald-400"
+                        aria-label="Character voice ready"
+                      />
+                    )}
+                    <span className="text-[11px] font-mono-tabular text-amber-400">
+                      {scene.duration}s
+                    </span>
+                  </div>
                 </div>
 
                 <p className="text-[11px] text-slate-400 line-clamp-2 leading-snug">

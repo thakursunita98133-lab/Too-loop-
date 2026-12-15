@@ -1,4 +1,14 @@
-import { FlipHorizontal2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  FlipHorizontal2,
+  Loader2,
+  Mic,
+  Play,
+  Square,
+  Trash2,
+  Upload,
+  Volume2,
+} from 'lucide-react';
 import {
   ACCESSORY_OPTIONS,
   EXPRESSION_OPTIONS,
@@ -7,7 +17,14 @@ import {
   POSE_OPTIONS,
   SKIN_SWATCHES,
 } from '../data/presets';
+import { estimateMinimumDialogueDuration } from '../engine/dialogueLayout';
 import { sanitizeSceneDuration } from '../engine/timeline';
+import { getDefaultVoiceStyleForArchetype } from '../engine/voiceProfiles';
+import {
+  getSceneVoiceProfile,
+  hasCustomUploadedVoice,
+  hasMatchingGeneratedVoice,
+} from '../engine/voiceService';
 import type {
   CameraMotion,
   CharacterAccessory,
@@ -26,19 +43,135 @@ interface RightInspectorProps {
   scene: Scene;
   selectedCharacter: SceneCharacter | null;
   inspectorTab: InspectorTab;
+  isGeneratingVoice: boolean;
+  voiceError: string | null;
   onChangeTab: (tab: InspectorTab) => void;
   onUpdateScene: (patch: Partial<Scene>) => void;
   onUpdateCharacter: (charId: string, patch: Partial<SceneCharacter>) => void;
+  onGenerateSceneVoice: (force?: boolean) => void;
+  onPlaySceneVoice: () => void;
+  onClearSceneVoice: () => void;
+  onAttachCustomVoiceover: (dataUrl: string, fileName: string) => void;
 }
 
 export function RightInspector({
   scene,
   selectedCharacter,
   inspectorTab,
+  isGeneratingVoice,
+  voiceError,
   onChangeTab,
   onUpdateScene,
   onUpdateCharacter,
+  onGenerateSceneVoice,
+  onPlaySceneVoice,
+  onClearSceneVoice,
+  onAttachCustomVoiceover,
 }: RightInspectorProps) {
+  const voiceProfile = getSceneVoiceProfile(scene);
+  const customVoiceAttached = hasCustomUploadedVoice(scene);
+  const aiVoiceReady = hasMatchingGeneratedVoice(scene);
+  const hasPlayableVoice = customVoiceAttached || aiVoiceReady || Boolean(scene.audio?.voiceSignature);
+  const canGenerateVoice = Boolean(scene.dialogue.trim()) && scene.voiceStyle !== 'none';
+
+  const [voiceMode, setVoiceMode] = useState<'ai' | 'custom'>(
+    customVoiceAttached ? 'custom' : 'ai'
+  );
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [micError, setMicError] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<BlobPart[]>([]);
+  const audioUploadRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setVoiceMode(customVoiceAttached ? 'custom' : 'ai');
+    setMicError(null);
+  }, [scene.id, customVoiceAttached]);
+
+  useEffect(() => {
+    if (!isRecording) {
+      setRecordSeconds(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setRecordSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isRecording]);
+
+  useEffect(() => {
+    return () => {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+    };
+  }, []);
+
+  const handleCustomAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setMicError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onAttachCustomVoiceover(reader.result, file.name);
+        setVoiceMode('custom');
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleToggleMicRecord = async () => {
+    setMicError(null);
+    if (isRecording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicError('Microphone recording is unavailable in this browser. You can upload an MP3/WAV file instead.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recordedChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recordedChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(recordedChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            onAttachCustomVoiceover(reader.result, `My Voiceover (${scene.title})`);
+            setVoiceMode('custom');
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+    } catch {
+      setMicError('Microphone permission denied. Allow mic access or upload an MP3/WAV voiceover.');
+    }
+  };
+
+  const recommendedMinDuration = estimateMinimumDialogueDuration(
+    scene.dialogue,
+    scene.audio?.durationSec
+  );
+  const needsMoreTime = recommendedMinDuration > scene.duration + 0.1;
   return (
     <aside
       aria-label="Inspector properties"
@@ -156,7 +289,16 @@ export function RightInspector({
                 <select
                   id="scene-speaker-select"
                   value={scene.speakerId ?? ''}
-                  onChange={(e) => onUpdateScene({ speakerId: e.target.value || null })}
+                  onChange={(e) => {
+                    const nextSpeakerId = e.target.value || null;
+                    const nextSpeaker = scene.characters.find((c) => c.id === nextSpeakerId);
+                    onUpdateScene({
+                      speakerId: nextSpeakerId,
+                      ...(nextSpeaker
+                        ? { voiceStyle: getDefaultVoiceStyleForArchetype(nextSpeaker.archetype) }
+                        : {}),
+                    });
+                  }}
                   className="w-full px-2.5 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
                 >
                   <option value="">Narrator (No Lip-Sync)</option>
@@ -183,6 +325,21 @@ export function RightInspector({
                   placeholder="Write what the character says in this scene..."
                   className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-amber-500 resize-none"
                 />
+                {needsMoreTime && (
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-amber-300">
+                      Full dialogue needs ~{recommendedMinDuration.toFixed(1)}s
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="autofit-duration-btn"
+                      onClick={() => onUpdateScene({ duration: recommendedMinDuration })}
+                      className="text-amber-400 hover:text-amber-300 font-semibold underline underline-offset-2 cursor-pointer"
+                    >
+                      Auto-Fit ({recommendedMinDuration.toFixed(1)}s)
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -231,6 +388,194 @@ export function RightInspector({
                     <option value="none">Silent</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Unified Scene Voice Switcher: AI Character Voice OR Customer's Own Voiceover */}
+              <div className="rounded-lg bg-[#0B1120] border border-slate-800 p-2.5 space-y-2.5">
+                <div
+                  role="tablist"
+                  aria-label="Scene voice source"
+                  className="grid grid-cols-2 gap-1 p-0.5 bg-[#11192B] rounded-md border border-slate-800"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="voice-mode-ai"
+                    aria-selected={voiceMode === 'ai'}
+                    onClick={() => setVoiceMode('ai')}
+                    className={`py-1 px-2 text-[11px] font-semibold rounded transition-colors cursor-pointer ${
+                      voiceMode === 'ai'
+                        ? 'bg-slate-800 text-amber-400'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    AI Voice
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="voice-mode-custom"
+                    aria-selected={voiceMode === 'custom'}
+                    onClick={() => setVoiceMode('custom')}
+                    className={`py-1 px-2 text-[11px] font-semibold rounded transition-colors cursor-pointer ${
+                      voiceMode === 'custom'
+                        ? 'bg-slate-800 text-amber-400'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    My Voiceover
+                  </button>
+                </div>
+
+                {voiceMode === 'ai' ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-slate-300 truncate">
+                        <Volume2 className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {voiceProfile ? voiceProfile.label : 'Voice Silent'}
+                        </span>
+                      </span>
+                      {aiVoiceReady && (
+                        <span className="font-mono-tabular text-emerald-400 shrink-0">
+                          Ready{scene.audio?.durationSec ? ` · ${scene.audio.durationSec.toFixed(1)}s` : ''}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="generate-voice-btn"
+                        disabled={!canGenerateVoice || isGeneratingVoice}
+                        onClick={() => onGenerateSceneVoice(aiVoiceReady || customVoiceAttached)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        {isGeneratingVoice ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                            <span>Generating Voice...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>
+                              {aiVoiceReady ? 'Regenerate AI Voice' : 'Generate AI Voice'}
+                            </span>
+                          </>
+                        )}
+                      </button>
+
+                      {hasPlayableVoice && (
+                        <button
+                          type="button"
+                          data-testid="play-voice-btn"
+                          onClick={onPlaySceneVoice}
+                          aria-label="Play character voice"
+                          title="Play character voice"
+                          className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-amber-400 transition-colors cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+
+                      {scene.audio && (
+                        <button
+                          type="button"
+                          onClick={onClearSceneVoice}
+                          aria-label="Clear scene voice"
+                          title="Clear scene voice"
+                          className="p-1.5 rounded-md bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+
+                    {voiceError && (
+                      <p role="alert" className="text-[11px] text-rose-400 leading-snug">
+                        {voiceError}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="record-voiceover-btn"
+                        onClick={handleToggleMicRecord}
+                        className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                          isRecording
+                            ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                            : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                        }`}
+                      >
+                        {isRecording ? (
+                          <>
+                            <Square className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Stop ({recordSeconds}s)</span>
+                          </>
+                        ) : (
+                          <>
+                            <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Record Mic</span>
+                          </>
+                        )}
+                      </button>
+
+                      <input
+                        ref={audioUploadRef}
+                        type="file"
+                        accept="audio/*"
+                        onChange={handleCustomAudioUpload}
+                        className="hidden"
+                        aria-label="Upload my voiceover audio"
+                      />
+                      <button
+                        type="button"
+                        data-testid="upload-voiceover-btn"
+                        onClick={() => audioUploadRef.current?.click()}
+                        className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Upload Audio</span>
+                      </button>
+                    </div>
+
+                    <p className="text-[10px] text-slate-400 leading-snug">
+                      Auto-fits scene length so your voiceover never cuts off.
+                    </p>
+
+                    {micError && (
+                      <p role="alert" className="text-[11px] text-rose-400 leading-snug">
+                        {micError}
+                      </p>
+                    )}
+
+                    {customVoiceAttached && scene.audio?.dataUrl && (
+                      <div className="p-2 rounded-md bg-[#11192B] border border-slate-800 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-emerald-400 font-medium truncate">
+                            {scene.audio.fileName || 'My Voiceover'}
+                            {scene.audio.durationSec
+                              ? ` · ${scene.audio.durationSec.toFixed(1)}s`
+                              : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={onClearSceneVoice}
+                            aria-label="Remove my voiceover"
+                            className="text-slate-400 hover:text-rose-400 p-0.5 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <audio controls src={scene.audio.dataUrl} className="w-full h-7" />
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 

@@ -15,6 +15,7 @@ import {
   createCharacterFromPreset,
   makeId,
 } from './data/presets';
+import { measureAudioDataUrlDuration } from './engine/audioDuration';
 import { StudioAudioEngine } from './engine/audioEngine';
 import {
   loadActiveProjectId,
@@ -31,6 +32,18 @@ import {
   reorderScene,
   resolveTimeToScene,
 } from './engine/timeline';
+import {
+  computeAutoFitDuration,
+  getDefaultVoiceStyleForArchetype,
+} from './engine/voiceProfiles';
+import {
+  buildSceneAudioFromClip,
+  generateSceneVoice,
+  getCachedSceneVoice,
+  hasCustomUploadedVoice,
+  sceneNeedsVoiceGeneration,
+  type GeneratedVoiceClip,
+} from './engine/voiceService';
 import type {
   AspectRatio,
   BackdropId,
@@ -54,6 +67,12 @@ export default function App() {
   const [loopEnabled, setLoopEnabled] = useState(true);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('scene');
+  const [generatingVoiceSceneId, setGeneratingVoiceSceneId] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceAllProgress, setVoiceAllProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
 
   const audioEngineRef = useRef<StudioAudioEngine | null>(null);
   const lastPlayedSceneIdRef = useRef<string | null>(null);
@@ -110,6 +129,24 @@ export default function App() {
     [activeSceneIndex, updateActiveProject]
   );
 
+  const attachGeneratedClipToScene = useCallback(
+    (sceneId: string, clip: GeneratedVoiceClip) => {
+      updateActiveProject((prev) => ({
+        ...prev,
+        scenes: prev.scenes.map((s) =>
+          s.id === sceneId
+            ? {
+                ...s,
+                duration: computeAutoFitDuration(s.duration, clip.durationSec),
+                audio: buildSceneAudioFromClip(clip, s.audio?.volume ?? 1),
+              }
+            : s
+        ),
+      }));
+    },
+    [updateActiveProject]
+  );
+
   // Real-time animation loop when playing
   useEffect(() => {
     if (!isPlaying) {
@@ -159,7 +196,7 @@ export default function App() {
     };
   }, [isPlaying, totalDuration, loopEnabled, project.bgmEnabled, project.bgmMood, project.bgmVolume]);
 
-  // Trigger scene voiceover/synth whenever playback enters a new scene
+  // Trigger scene voiceover / AI character voice whenever playback enters a new scene
   useEffect(() => {
     if (!isPlaying || !activeScene) return;
     if (lastPlayedSceneIdRef.current === activeScene.id) return;
@@ -173,8 +210,25 @@ export default function App() {
       toStream: false,
       useBrowserTts: true,
       voiceSynthEnabled: project.voiceSynthEnabled,
+      autoGenerateAiVoice: true,
+      onVoiceGenerated: attachGeneratedClipToScene,
     });
-  }, [isPlaying, activeScene, project.voiceSynthEnabled]);
+
+    // Prefetch the next scene's AI voice in background so transitions start at 0.0s with no cutoff
+    const nextScene = project.scenes[activeSceneIndex + 1];
+    if (project.voiceSynthEnabled && nextScene && sceneNeedsVoiceGeneration(nextScene)) {
+      void generateSceneVoice(nextScene)
+        .then((clip) => attachGeneratedClipToScene(nextScene.id, clip))
+        .catch(() => {});
+    }
+  }, [
+    isPlaying,
+    activeScene,
+    activeSceneIndex,
+    project.scenes,
+    project.voiceSynthEnabled,
+    attachGeneratedClipToScene,
+  ]);
 
   // Spacebar toggles play/pause when not typing in form controls
   useEffect(() => {
@@ -206,6 +260,103 @@ export default function App() {
       setCurrentTime(0);
     }
     setIsPlaying((p) => !p);
+  };
+
+  const handleGenerateSceneVoice = async (force = false) => {
+    if (!activeScene) return;
+    setVoiceError(null);
+    setGeneratingVoiceSceneId(activeScene.id);
+    try {
+      const clip = await generateSceneVoice(activeScene, { force });
+      attachGeneratedClipToScene(activeScene.id, clip);
+      if (!audioEngineRef.current) {
+        audioEngineRef.current = new StudioAudioEngine();
+      }
+      await audioEngineRef.current.playClipPreview(clip.dataUrl, activeScene.audio?.volume ?? 1);
+    } catch (err) {
+      setVoiceError(
+        err instanceof Error ? err.message : 'Unable to generate character voice right now.'
+      );
+    } finally {
+      setGeneratingVoiceSceneId(null);
+    }
+  };
+
+  const handleAttachCustomVoiceover = async (dataUrl: string, fileName: string) => {
+    if (!activeScene) return;
+    const targetSceneId = activeScene.id;
+    setVoiceError(null);
+    const measuredSec = await measureAudioDataUrlDuration(dataUrl);
+    updateActiveProject((prev) => ({
+      ...prev,
+      scenes: prev.scenes.map((s) =>
+        s.id === targetSceneId
+          ? {
+              ...s,
+              duration:
+                measuredSec > 0 ? computeAutoFitDuration(s.duration, measuredSec) : s.duration,
+              audio: {
+                dataUrl,
+                fileName,
+                durationSec: measuredSec > 0 ? measuredSec : undefined,
+                volume: s.audio?.volume ?? 1,
+                isGeneratedVoice: false,
+              },
+            }
+          : s
+      ),
+    }));
+  };
+
+  const handlePlaySceneVoice = async () => {
+    if (!activeScene) return;
+    setVoiceError(null);
+    if (!audioEngineRef.current) {
+      audioEngineRef.current = new StudioAudioEngine();
+    }
+    if (hasCustomUploadedVoice(activeScene) && activeScene.audio?.dataUrl) {
+      await audioEngineRef.current.playClipPreview(
+        activeScene.audio.dataUrl,
+        activeScene.audio.volume ?? 1
+      );
+      return;
+    }
+    const cached = await getCachedSceneVoice(activeScene);
+    if (cached) {
+      if (!activeScene.audio?.dataUrl) {
+        attachGeneratedClipToScene(activeScene.id, cached);
+      }
+      await audioEngineRef.current.playClipPreview(
+        cached.dataUrl,
+        activeScene.audio?.volume ?? 1
+      );
+      return;
+    }
+    await handleGenerateSceneVoice(false);
+  };
+
+  const handleGenerateAllVoices = async () => {
+    if (voiceAllProgress) return;
+    setVoiceError(null);
+    const targets = project.scenes.filter((s) => sceneNeedsVoiceGeneration(s));
+    if (targets.length === 0) {
+      return;
+    }
+    setVoiceAllProgress({ current: 0, total: targets.length });
+    try {
+      for (let i = 0; i < targets.length; i += 1) {
+        const scene = targets[i];
+        setVoiceAllProgress({ current: i + 1, total: targets.length });
+        const clip = await generateSceneVoice(scene);
+        attachGeneratedClipToScene(scene.id, clip);
+      }
+    } catch (err) {
+      setVoiceError(
+        err instanceof Error ? err.message : 'Stopped generating voices due to an error.'
+      );
+    } finally {
+      setVoiceAllProgress(null);
+    }
   };
 
   const handleAddCharacter = (preset: CharacterPreset) => {
@@ -369,7 +520,15 @@ export default function App() {
                   setInspectorTab('character');
                 }}
                 onRemoveCharacter={handleRemoveCharacter}
-                onSetSpeaker={(speakerId) => updateActiveScene({ speakerId })}
+                onSetSpeaker={(speakerId) => {
+                  const char = activeScene.characters.find((c) => c.id === speakerId);
+                  updateActiveScene({
+                    speakerId,
+                    ...(char
+                      ? { voiceStyle: getDefaultVoiceStyleForArchetype(char.archetype) }
+                      : {}),
+                  });
+                }}
                 onChangeBackdrop={(backdrop: BackdropId) =>
                   updateActiveScene({ backdrop, customBackdropDataUrl: undefined })
                 }
@@ -383,6 +542,7 @@ export default function App() {
                   updateActiveProject((prev) => ({ ...prev, ...patch }))
                 }
                 onUpdateSceneAudio={(audio) => updateActiveScene({ audio })}
+                onAttachCustomVoiceover={handleAttachCustomVoiceover}
               />
             </div>
 
@@ -414,9 +574,21 @@ export default function App() {
                 scene={activeScene}
                 selectedCharacter={selectedCharacter}
                 inspectorTab={inspectorTab}
+                isGeneratingVoice={generatingVoiceSceneId === activeScene.id}
+                voiceError={voiceError}
                 onChangeTab={setInspectorTab}
-                onUpdateScene={updateActiveScene}
+                onUpdateScene={(patch) => {
+                  setVoiceError(null);
+                  updateActiveScene(patch);
+                }}
                 onUpdateCharacter={handleUpdateCharacter}
+                onGenerateSceneVoice={handleGenerateSceneVoice}
+                onPlaySceneVoice={handlePlaySceneVoice}
+                onClearSceneVoice={() => {
+                  audioEngineRef.current?.stopSceneAudio();
+                  updateActiveScene({ audio: undefined });
+                }}
+                onAttachCustomVoiceover={handleAttachCustomVoiceover}
               />
             </div>
           </div>
@@ -426,10 +598,14 @@ export default function App() {
             scenes={project.scenes}
             activeSceneIndex={activeSceneIndex}
             currentTime={currentTime}
+            voiceAllProgress={voiceAllProgress}
             onRenameProject={(title) =>
               updateActiveProject((prev) => ({ ...prev, title }))
             }
-            onSelectScene={jumpToScene}
+            onSelectScene={(idx) => {
+              setVoiceError(null);
+              jumpToScene(idx);
+            }}
             onSeekGlobalTime={(t) => {
               setIsPlaying(false);
               setCurrentTime(Math.max(0, Math.min(totalDuration, t)));
@@ -438,6 +614,7 @@ export default function App() {
             onDuplicateScene={handleDuplicateScene}
             onDeleteScene={handleDeleteScene}
             onMoveScene={handleMoveScene}
+            onGenerateAllVoices={handleGenerateAllVoices}
           />
         </div>
       )}
