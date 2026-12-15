@@ -41,21 +41,72 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Setup Android SDK & Build Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+            "$SDK_ROOT/tools/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$SDKMANAGER" ] && [ -d "$SDK_ROOT/cmdline-tools" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Installing Android command-line tools..."
+            TMP_ZIP="${RUNNER_TEMP}/cmdline-tools.zip"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
+            mkdir -p "$SDK_ROOT/cmdline-tools/latest"
+            unzip -q "$TMP_ZIP" -d "${RUNNER_TEMP}/cmdline-extract"
+            mv "${RUNNER_TEMP}/cmdline-extract/cmdline-tools/"* "$SDK_ROOT/cmdline-tools/latest/"
+            rm -rf "$TMP_ZIP" "${RUNNER_TEMP}/cmdline-extract"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          echo "Using sdkmanager: $SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          set -o pipefail
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Build web assets
         run: npm run build
 
       - name: Sync Capacitor Android project
+        shell: bash
         run: |
-          if [ ! -d "android" ]; then
+          set -euo pipefail
+          if [ ! -d "android" ] || [ ! -f "android/gradlew" ]; then
+            rm -rf android
             npx cap add android
           fi
           npx cap sync android
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/local.properties
           chmod +x android/gradlew
 
       - name: Determine release version tag
@@ -89,6 +140,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           mkdir -p release-apk
           TAG="$RELEASE_TAG"
 
@@ -97,17 +149,19 @@ jobs:
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
             export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
 
-            (cd android && ./gradlew assembleRelease --no-daemon)
+            (cd android && ./gradlew assembleRelease --no-daemon --stacktrace)
             cp android/app/build/outputs/apk/release/app-release.apk "release-apk/ToonCraft-Studio-${TAG}-release.apk"
             echo "apk_file=ToonCraft-Studio-${TAG}-release.apk" >> "$GITHUB_OUTPUT"
             echo "build_type=Signed Release APK" >> "$GITHUB_OUTPUT"
             rm -f "$KEYSTORE_FILE"
           else
-            (cd android && ./gradlew assembleDebug --no-daemon)
+            (cd android && ./gradlew assembleDebug --no-daemon --stacktrace)
             cp android/app/build/outputs/apk/debug/app-debug.apk "release-apk/ToonCraft-Studio-${TAG}-debug.apk"
             echo "apk_file=ToonCraft-Studio-${TAG}-debug.apk" >> "$GITHUB_OUTPUT"
             echo "build_type=Installable Debug APK" >> "$GITHUB_OUTPUT"
           fi
+
+          ls -lh release-apk/*.apk
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
