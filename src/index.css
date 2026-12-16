@@ -10,9 +10,10 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #0b1120;
+    background-color: #090d16;
     color: #f1f5f9;
     letter-spacing: 0.01em;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1, h2, h3, .font-display {
@@ -27,21 +28,21 @@
 
 /* Subtle custom scrollbars for studio panels and timeline */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0f172a;
+  background: #090d16;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #222d43;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #334261;
 }
 
 @media (prefers-reduced-motion: reduce) {

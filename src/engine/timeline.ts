@@ -238,16 +238,46 @@ function inferPoseFromText(text: string): CharacterPose {
   return 'talk';
 }
 
-function matchPresetByName(speakerName: string) {
+const SPEAKER_ALIAS_PRESETS: Array<{ keywords: string[]; presetId: string }> = [
+  { keywords: ['saas', 'sasu', 'sasuma', 'mother-in-law', 'mother in law'], presetId: 'saas' },
+  { keywords: ['sasur', 'father-in-law', 'father in law'], presetId: 'sasur' },
+  { keywords: ['dadi', 'nani', 'grandma', 'grandmother'], presetId: 'dadi' },
+  { keywords: ['dada', 'nana', 'grandpa', 'grandfather', 'baba'], presetId: 'dada' },
+  { keywords: ['bahu', 'mummy', 'maa', 'mata', 'mother', 'mom', 'wife', 'patni', 'aunty', 'bhabhi', 'behen', 'lady'], presetId: 'bahu' },
+  { keywords: ['papa', 'dad', 'father', 'pati', 'husband', 'host', 'anchor', 'shopkeeper', 'dukaandar', 'doctor', 'uncle', 'bhai', 'seller'], presetId: 'papa' },
+  { keywords: ['bachhi', 'beti', 'girl', 'ladki', 'daughter', 'chinki', 'guddi', 'sister'], presetId: 'chinki' },
+  { keywords: ['bachhe', 'bachha', 'bacha', 'beta', 'boy', 'ladka', 'kid', 'child', 'son', 'raju', 'student'], presetId: 'raju' },
+  { keywords: ['chintu', 'toddler', 'baby', 'chhota', 'funny'], presetId: 'chintu' },
+  { keywords: ['sheru', 'lion', 'tiger', 'sher'], presetId: 'sheru' },
+  { keywords: ['bolt', 'robot', 'bot', 'ai'], presetId: 'bolt' },
+];
+
+export function matchPresetByName(
+  speakerName: string,
+  characterOverrides?: Record<string, string>
+) {
   const clean = speakerName.trim().toLowerCase();
+  const overrideId = characterOverrides?.[clean];
+  if (overrideId) {
+    const foundOverride = CHARACTER_PRESETS.find((p) => p.id === overrideId);
+    if (foundOverride) return foundOverride;
+  }
+
   const exact = CHARACTER_PRESETS.find(
     (p) =>
       p.defaultName.toLowerCase() === clean ||
       p.label.toLowerCase() === clean ||
-      clean.includes(p.defaultName.toLowerCase()) ||
-      clean.includes(p.archetype)
+      p.id.toLowerCase() === clean
   );
   if (exact) return exact;
+
+  for (const rule of SPEAKER_ALIAS_PRESETS) {
+    if (rule.keywords.some((kw) => clean.includes(kw))) {
+      const matched = CHARACTER_PRESETS.find((p) => p.id === rule.presetId);
+      if (matched) return matched;
+    }
+  }
+
   // Deterministic hash fallback so any custom character name gets a consistent archetype
   let hash = 0;
   for (let i = 0; i < clean.length; i += 1) {
@@ -264,15 +294,50 @@ function matchBackdropToken(token: string): BackdropId | null {
   return found ? found.id : null;
 }
 
+export function extractScriptSpeakers(
+  scriptText: string,
+  characterOverrides?: Record<string, string>
+) {
+  const seen = new Set<string>();
+  const speakers: Array<{
+    name: string;
+    key: string;
+    preset: (typeof CHARACTER_PRESETS)[number];
+  }> = [];
+
+  for (const rawLine of scriptText.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || /^\[[^\]]+\]$/.test(line)) continue;
+    const colonIndex = line.indexOf(':');
+    if (colonIndex > 0 && colonIndex < 32) {
+      const name = line.slice(0, colonIndex).trim();
+      const key = name.toLowerCase();
+      if (name && !seen.has(key)) {
+        seen.add(key);
+        speakers.push({
+          name,
+          key,
+          preset: matchPresetByName(name, characterOverrides),
+        });
+      }
+    }
+  }
+  return speakers;
+}
+
 /**
- * Parses a long multi-line cartoon script into unlimited timed Scene objects.
- * Supports optional `[backdrop]` headings (e.g. `[forest]`, `[beach]`) and
- * `Speaker: Dialogue` lines. Automatically pairs a listener character when two
- * speakers converse in the same location.
+ * Parses a long multi-line cartoon or ad script into unlimited timed Scene objects.
+ * Supports optional `[backdrop]` headings (e.g. `[livingroom]`, `[village]`) and
+ * `Speaker: Dialogue` lines with smart family/ad character matching and overrides.
  */
 export function parseScriptToScenes(
   scriptText: string,
-  options: { wordsPerSecond?: number; minSceneDuration?: number; defaultBackdrop?: BackdropId } = {}
+  options: {
+    wordsPerSecond?: number;
+    minSceneDuration?: number;
+    defaultBackdrop?: BackdropId;
+    characterOverrides?: Record<string, string>;
+  } = {}
 ): Scene[] {
   const wps = options.wordsPerSecond ?? 2.3;
   const minDur = options.minSceneDuration ?? 3.5;
@@ -310,7 +375,7 @@ export function parseScriptToScenes(
   return parsedEntries.map((entry, idx) => {
     const wordCount = entry.dialogue.split(/\s+/).filter(Boolean).length;
     const duration = sanitizeSceneDuration(Math.max(minDur, wordCount / wps + 1.4));
-    const speakerPreset = matchPresetByName(entry.speaker);
+    const speakerPreset = matchPresetByName(entry.speaker, options.characterOverrides);
     const expression = inferExpressionFromText(entry.dialogue);
     const pose = inferPoseFromText(entry.dialogue);
 
@@ -336,7 +401,7 @@ export function parseScriptToScenes(
         : null);
 
     if (neighbor && neighbor.speaker.toLowerCase() !== entry.speaker.toLowerCase()) {
-      const companionPreset = matchPresetByName(neighbor.speaker);
+      const companionPreset = matchPresetByName(neighbor.speaker, options.characterOverrides);
       const companionChar = createCharacterFromPreset(companionPreset, {
         name: neighbor.speaker === 'Narrator' ? companionPreset.defaultName : neighbor.speaker,
         x: isLeftSpeaker ? 68 : 32,

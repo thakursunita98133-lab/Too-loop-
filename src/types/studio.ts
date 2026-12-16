@@ -3,6 +3,9 @@ export type CharacterArchetype =
   | 'girl'
   | 'sidekick'
   | 'elder'
+  | 'grandma'
+  | 'woman'
+  | 'man'
   | 'lion'
   | 'robot';
 
@@ -58,7 +61,17 @@ export type SubtitleMode = 'both' | 'bubble' | 'subtitle' | 'none';
 
 export type AspectRatio = '16:9' | '9:16';
 
-export type VoiceStyle = 'boy' | 'girl' | 'deep' | 'funny' | 'robot' | 'none';
+export type VoiceStyle =
+  | 'boy'
+  | 'girl'
+  | 'woman'
+  | 'man'
+  | 'deep'
+  | 'funny'
+  | 'robot'
+  | 'none';
+
+export type RenderStyle = 'ghibli' | '3d' | '2d';
 
 export interface SceneCharacter {
   id: string;
@@ -117,6 +130,7 @@ export interface CartoonProject {
   title: string;
   aspectRatio: AspectRatio;
   fps: 24 | 30;
+  renderStyle?: RenderStyle;
   bgmEnabled: boolean;
   bgmMood: 'playful' | 'adventure' | 'calm' | 'mystery';
   bgmVolume: number;
@@ -126,6 +140,7 @@ export interface CartoonProject {
 }
 
 export interface CharacterPreset {
+  id: string;
   archetype: CharacterArchetype;
   label: string;
   role: string;

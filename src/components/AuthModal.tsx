@@ -62,8 +62,8 @@ export function AuthModal() {
       aria-labelledby="auth-modal-title"
       className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-md rounded-2xl bg-[#11192B] border border-slate-700 shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+      <div className="w-full max-w-md rounded-2xl bg-[#101624] border border-white/[0.12] shadow-2xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <div>
             <h2
               id="auth-modal-title"
@@ -83,7 +83,7 @@ export function AuthModal() {
             type="button"
             onClick={closeAuthModal}
             aria-label="Close sign-in modal"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#161F33] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -94,7 +94,7 @@ export function AuthModal() {
           <div
             role="tablist"
             aria-label="Sign-in method"
-            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#0B1120] border border-slate-800"
+            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#090D16] border border-white/[0.06]"
           >
             <button
               type="button"
@@ -106,7 +106,7 @@ export function AuthModal() {
               }}
               className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 tab === 'email'
-                  ? 'bg-slate-800 text-amber-400'
+                  ? 'bg-[#1A243A] text-amber-400'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -123,7 +123,7 @@ export function AuthModal() {
               }}
               className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 tab === 'phone'
-                  ? 'bg-slate-800 text-amber-400'
+                  ? 'bg-[#1A243A] text-amber-400'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -150,7 +150,7 @@ export function AuthModal() {
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
                     placeholder="e.g. Rahul Studio"
-                    className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                    className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                   />
                 </div>
               )}
@@ -173,7 +173,7 @@ export function AuthModal() {
                     if (authError) clearAuthMessages();
                   }}
                   placeholder="you@example.com"
-                  className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -208,7 +208,7 @@ export function AuthModal() {
                     if (authError) clearAuthMessages();
                   }}
                   placeholder="Minimum 6 characters"
-                  className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -266,7 +266,7 @@ export function AuthModal() {
                         if (authError) clearAuthMessages();
                       }}
                       placeholder="e.g. 9876543210 or +919876543210"
-                      className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs font-mono-tabular text-slate-100 focus:outline-none focus:border-amber-500"
+                      className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs font-mono-tabular text-slate-100 focus:outline-none focus:border-amber-500"
                     />
                     <p className="text-[11px] text-slate-500 mt-1">
                       10-digit Indian numbers automatically use +91.
@@ -320,7 +320,7 @@ export function AuthModal() {
                         if (authError) clearAuthMessages();
                       }}
                       placeholder="123456"
-                      className="w-full px-3 py-2.5 rounded-lg bg-[#0B1120] border border-slate-700 text-sm tracking-widest font-mono-tabular text-slate-100 text-center focus:outline-none focus:border-amber-500"
+                      className="w-full px-3 py-2.5 rounded-lg bg-[#090D16] border border-white/[0.1] text-sm tracking-widest font-mono-tabular text-slate-100 text-center focus:outline-none focus:border-amber-500"
                     />
                   </div>
 
@@ -354,16 +354,16 @@ export function AuthModal() {
 
           {/* Divider + Google Sign-In */}
           <div className="relative flex items-center py-0.5">
-            <div className="flex-1 border-t border-slate-800" />
+            <div className="flex-1 border-t border-white/[0.08]" />
             <span className="px-3 text-[11px] text-slate-500 uppercase tracking-wider">or</span>
-            <div className="flex-1 border-t border-slate-800" />
+            <div className="flex-1 border-t border-white/[0.08]" />
           </div>
 
           <button
             type="button"
             disabled={authBusy}
             onClick={() => void signInWithGoogle()}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#162036] hover:bg-slate-800 border border-slate-700 disabled:opacity-50 text-slate-100 text-xs font-semibold transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#161F33] hover:bg-[#1D2942] border border-white/[0.08] disabled:opacity-50 text-slate-100 text-xs font-semibold transition-colors cursor-pointer"
           >
             <LogIn className="w-4 h-4 text-amber-400" aria-hidden="true" />
             <span>Continue with Google</span>

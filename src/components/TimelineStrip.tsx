@@ -42,17 +42,17 @@ export function TimelineStrip({
   return (
     <section
       aria-label="Unlimited scene timeline"
-      className="h-[196px] shrink-0 bg-[#11192B] border-t border-slate-800 flex flex-col"
+      className="h-[196px] shrink-0 bg-[#101624] border-t border-white/[0.08] flex flex-col"
     >
       {/* Timeline Toolbar */}
-      <div className="px-4 py-2 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 py-2 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <input
             type="text"
             aria-label="Episode title"
             value={projectTitle}
             onChange={(e) => onRenameProject(e.target.value)}
-            className="bg-transparent text-xs md:text-sm font-semibold text-slate-100 border-b border-transparent hover:border-slate-700 focus:border-amber-500 focus:outline-none px-1 py-0.5 max-w-[220px] md:max-w-[300px] truncate"
+            className="bg-transparent text-xs md:text-sm font-semibold text-slate-100 border-b border-transparent hover:border-white/[0.15] focus:border-amber-500 focus:outline-none px-1 py-0.5 max-w-[220px] md:max-w-[300px] truncate"
           />
           <span
             data-testid="timeline-summary"
@@ -89,7 +89,7 @@ export function TimelineStrip({
           <button
             type="button"
             onClick={onAddScene}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A243A] hover:bg-[#23304D] text-slate-100 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
             <span>Add Scene</span>
@@ -98,7 +98,7 @@ export function TimelineStrip({
             type="button"
             onClick={onDuplicateScene}
             aria-label="Duplicate selected scene"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#162036] hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161F33] hover:bg-[#1D2942] border border-white/[0.06] text-slate-300 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="hidden md:inline">Duplicate</span>
@@ -108,7 +108,7 @@ export function TimelineStrip({
             onClick={onDeleteScene}
             disabled={scenes.length <= 1}
             aria-label="Delete selected scene"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#162036] hover:bg-rose-500/15 border border-slate-800 text-slate-300 hover:text-rose-400 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161F33] hover:bg-rose-500/15 border border-white/[0.06] text-slate-300 hover:text-rose-400 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="hidden md:inline">Delete</span>
@@ -117,7 +117,7 @@ export function TimelineStrip({
       </div>
 
       {/* Global Scrubber */}
-      <div className="px-4 py-1.5 bg-[#0D1424] border-b border-slate-800/70 flex items-center gap-3">
+      <div className="px-4 py-1.5 bg-[#090D16] border-b border-white/[0.06] flex items-center gap-3">
         <span className="text-[11px] font-mono-tabular text-slate-400 shrink-0 w-12">
           {formatTimecode(currentTime, false)}
         </span>
@@ -148,14 +148,18 @@ export function TimelineStrip({
           const isActive = idx === activeSceneIndex;
           const bgMeta = BACKDROPS.find((b) => b.id === scene.backdrop) ?? BACKDROPS[0];
           const startTime = sceneStarts[idx] ?? 0;
+          const voiceReady =
+            hasMatchingGeneratedVoice(scene) ||
+            hasCustomUploadedVoice(scene) ||
+            Boolean(scene.audio?.voiceSignature);
 
           return (
             <div
               key={scene.id}
-              className={`w-[184px] shrink-0 rounded-lg border flex flex-col justify-between overflow-hidden transition-colors ${
+              className={`w-[192px] shrink-0 rounded-lg border flex flex-col justify-between overflow-hidden transition-colors ${
                 isActive
-                  ? 'bg-[#18243E] border-amber-500'
-                  : 'bg-[#141D31] border-slate-800 hover:border-slate-600'
+                  ? 'bg-[#19233B] border-amber-500'
+                  : 'bg-[#141C2E] border-white/[0.07] hover:border-white/[0.2]'
               }`}
             >
               <button
@@ -177,9 +181,7 @@ export function TimelineStrip({
                     </span>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    {(hasMatchingGeneratedVoice(scene) ||
-                      hasCustomUploadedVoice(scene) ||
-                      Boolean(scene.audio?.voiceSignature)) && (
+                    {voiceReady && (
                       <Volume2
                         className="w-3 h-3 text-emerald-400"
                         aria-label="Character voice ready"
@@ -196,7 +198,7 @@ export function TimelineStrip({
                 </p>
               </button>
 
-              <div className="px-2 py-1 bg-[#0E1627] border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-500 font-mono-tabular">
+              <div className="px-2 py-1 bg-[#0D1320] border-t border-white/[0.06] flex items-center justify-between text-[10px] text-slate-500 font-mono-tabular">
                 <span>@{formatTimecode(startTime, false)}</span>
                 <div className="flex items-center gap-0.5">
                   <button
@@ -228,7 +230,7 @@ export function TimelineStrip({
           type="button"
           onClick={onAddScene}
           aria-label="Append another scene to timeline"
-          className="w-[104px] shrink-0 rounded-lg border border-dashed border-slate-700 hover:border-amber-500/70 bg-[#0E1627] hover:bg-[#162036] flex flex-col items-center justify-center gap-1.5 text-slate-400 hover:text-amber-400 transition-colors cursor-pointer"
+          className="w-[104px] shrink-0 rounded-lg border border-dashed border-white/[0.14] hover:border-amber-500/70 bg-[#0D1320] hover:bg-[#161F33] flex flex-col items-center justify-center gap-1.5 text-slate-400 hover:text-amber-400 transition-colors cursor-pointer"
         >
           <Plus className="w-5 h-5" aria-hidden="true" />
           <span className="text-xs font-medium">Add Scene</span>

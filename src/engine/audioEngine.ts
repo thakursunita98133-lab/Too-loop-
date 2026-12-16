@@ -173,6 +173,20 @@ export class StudioAudioEngine {
     }
   }
 
+  private async dataUrlToArrayBuffer(dataUrl: string): Promise<ArrayBuffer> {
+    if (dataUrl.startsWith('data:') && dataUrl.includes(';base64,')) {
+      const base64 = dataUrl.slice(dataUrl.indexOf(';base64,') + 8);
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      return bytes.buffer;
+    }
+    const res = await fetch(dataUrl);
+    return res.arrayBuffer();
+  }
+
   /**
    * Decodes a WAV/MP3/WebM data URL into an AudioBuffer ahead of time (used by video export
    * so each scene's character voice starts synchronously at frame 0 with zero delay).
@@ -180,8 +194,7 @@ export class StudioAudioEngine {
   public async decodeDataUrl(dataUrl: string): Promise<AudioBuffer | null> {
     try {
       const ctx = this.ensureContext();
-      const res = await fetch(dataUrl);
-      const arrayBuf = await res.arrayBuffer();
+      const arrayBuf = await this.dataUrlToArrayBuffer(dataUrl);
       return await ctx.decodeAudioData(arrayBuf.slice(0));
     } catch {
       return null;
@@ -267,8 +280,7 @@ export class StudioAudioEngine {
         return this.playWithHtmlAudioFallback(dataUrl, volume, token);
       }
 
-      const res = await fetch(dataUrl);
-      const arrayBuf = await res.arrayBuffer();
+      const arrayBuf = await this.dataUrlToArrayBuffer(dataUrl);
       if (token !== this.scenePlayToken) return false;
       const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
       if (token !== this.scenePlayToken) return false;
@@ -391,6 +403,8 @@ export class StudioAudioEngine {
         const pitchMap: Record<VoiceStyle, number> = {
           boy: 1.3,
           girl: 1.55,
+          woman: 1.2,
+          man: 0.86,
           deep: 0.72,
           funny: 1.68,
           robot: 0.9,

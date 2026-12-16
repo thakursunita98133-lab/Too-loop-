@@ -4,9 +4,11 @@ import {
   createBlankScene,
   deleteSceneAt,
   duplicateSceneAt,
+  extractScriptSpeakers,
   formatTimecode,
   getSceneStartTimes,
   getTotalDuration,
+  matchPresetByName,
   parseScriptToScenes,
   reorderScene,
   resolveTimeToScene,
@@ -95,4 +97,35 @@ Sheru: Haan bilkul! Main raasta dikhaunga haha!
   assert.equal(scenes[0].characters[0].name, 'Raju');
   assert.equal(scenes[2].characters[0].expression, 'laughing');
   assert.ok(getTotalDuration(scenes) >= 10.5);
+});
+
+test('matchPresetByName and parseScriptToScenes support Indian family ad roles and custom overrides', () => {
+  assert.equal(matchPresetByName('Saas Maa').archetype, 'grandma');
+  assert.equal(matchPresetByName('Sasur Ji').archetype, 'elder');
+  assert.equal(matchPresetByName('Dada Ji').archetype, 'elder');
+  assert.equal(matchPresetByName('Dadi Maa').archetype, 'grandma');
+  assert.equal(matchPresetByName('Bahu').archetype, 'woman');
+  assert.equal(matchPresetByName('Papa').archetype, 'man');
+  assert.equal(matchPresetByName('Bachhe').archetype, 'boy');
+
+  const adScript = `
+[home]
+Saas Maa: Bahu, aaj chai itni jaldi kaise ban gayi?
+Bahu: Maa ji, naye masala powder ka jaadu hai!
+Sasur Ji: Wah, khushboo toh lajawab hai!
+Dada Ji: Aur bachhe bhi school ke liye ready hain!
+Dadi Maa: Bilkul! Har ghar ki pasand!
+Bachhe: Yay! Ab hum sab khush hain!
+`;
+  const detected = extractScriptSpeakers(adScript);
+  assert.equal(detected.length, 6);
+
+  const overrides = { 'saas maa': 'bolt', bachhe: 'chinki' };
+  const scenes = parseScriptToScenes(adScript, { characterOverrides: overrides });
+  assert.equal(scenes.length, 6);
+  assert.equal(scenes[0].characters[0].name, 'Saas Maa');
+  assert.equal(scenes[0].characters[0].archetype, 'robot');
+  assert.equal(scenes[5].characters[0].archetype, 'girl');
+  assert.equal(scenes[1].voiceStyle, 'woman');
+  assert.equal(scenes[2].voiceStyle, 'man');
 });

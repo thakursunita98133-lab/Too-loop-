@@ -19,12 +19,28 @@ const STORE_NAME = 'clips';
 const memoryCache = new Map<string, GeneratedVoiceClip>();
 const inFlightRequests = new Map<string, Promise<GeneratedVoiceClip>>();
 
+const FALLBACK_CLOUD_API_BASE =
+  'https://ais-pre-xsubtblv33lm7tk5yvzhbr-997915545953.asia-northeast1.run.app';
+
 function getApiBaseUrl(): string {
   const configured =
     typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
       ? String(import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, '')
       : '';
-  return configured;
+  if (configured) return configured;
+
+  if (typeof window !== 'undefined') {
+    const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+      .Capacitor;
+    const isNativeCap = Boolean(cap?.isNativePlatform?.());
+    const isCapOrigin =
+      window.location.protocol === 'capacitor:' ||
+      (window.location.hostname === 'localhost' && window.location.port === '');
+    if (isNativeCap || isCapOrigin) {
+      return FALLBACK_CLOUD_API_BASE;
+    }
+  }
+  return '';
 }
 
 function openVoiceDb(): Promise<IDBDatabase | null> {
@@ -212,31 +228,48 @@ export async function generateSceneVoice(
 
   const requestPromise = (async () => {
     const url = `${getApiBaseUrl()}/api/tts/speak`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text,
-        voiceStyle: scene.voiceStyle,
-        archetype: speaker?.archetype,
-        expression: speaker?.expression,
-      }),
-      signal: options?.signal,
+    const bodyJson = JSON.stringify({
+      text,
+      voiceStyle: scene.voiceStyle,
+      archetype: speaker?.archetype,
+      expression: speaker?.expression,
     });
 
-    const payload = (await response.json().catch(() => null)) as
-      | {
-          audioDataUrl?: string;
-          durationSec?: number;
-          voiceName?: string;
-          voiceLabel?: string;
-          error?: string;
-        }
-      | null;
+    type TtsSpeakApiResponse = {
+      audioDataUrl?: string;
+      durationSec?: number;
+      voiceName?: string;
+      voiceLabel?: string;
+      error?: string;
+    };
 
-    if (!response.ok || !payload?.audioDataUrl) {
+    let response: Response | null = null;
+    let payload: TtsSpeakApiResponse | null = null;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: bodyJson,
+        signal: options?.signal,
+      });
+
+      const rawJson: unknown = await response.json().catch(() => null);
+      payload =
+        rawJson && typeof rawJson === 'object' ? (rawJson as TtsSpeakApiResponse) : null;
+      if (response.ok && payload?.audioDataUrl) {
+        break;
+      }
+      if (attempt === 0 && (response.status === 429 || response.status === 503)) {
+        await new Promise((resolve) => setTimeout(resolve, 2200));
+        continue;
+      }
+      break;
+    }
+
+    if (!response?.ok || !payload?.audioDataUrl) {
       throw new Error(
-        payload?.error || `Voice generation failed (HTTP ${response.status}).`
+        payload?.error || `Voice generation failed (HTTP ${response?.status ?? 'network'}).`
       );
     }
 

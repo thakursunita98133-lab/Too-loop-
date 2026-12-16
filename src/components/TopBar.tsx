@@ -19,7 +19,7 @@ export function TopBar({ activeView, isAdmin, onSelectView, onOpenExport }: TopB
   ];
 
   return (
-    <header className="h-14 shrink-0 bg-[#0F172A] border-b border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-8 overflow-x-clip">
+    <header className="h-14 shrink-0 bg-[#101624]/95 backdrop-blur-xs border-b border-white/[0.08] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-8 overflow-x-clip">
       {/* Zone 1: Single text brand wordmark */}
       <button
         type="button"
@@ -31,7 +31,7 @@ export function TopBar({ activeView, isAdmin, onSelectView, onOpenExport }: TopB
       </button>
 
       {/* Zone 2: Clean single-line navigation links */}
-      <nav aria-label="Primary" className="flex items-center gap-2.5 sm:gap-7">
+      <nav aria-label="Primary" className="flex items-center gap-3 sm:gap-7">
         {navItems.map((item) => {
           const isActive = activeView === item.id;
           return (
@@ -40,8 +40,8 @@ export function TopBar({ activeView, isAdmin, onSelectView, onOpenExport }: TopB
               type="button"
               onClick={() => onSelectView(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative py-1.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400 rounded cursor-pointer ${
-                isActive ? 'text-slate-50' : 'text-slate-400 hover:text-slate-200'
+              className={`relative h-14 inline-flex items-center text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400 cursor-pointer ${
+                isActive ? 'text-slate-50' : 'text-slate-400 hover:text-slate-100'
               }`}
             >
               {item.shortLabel ? (
@@ -55,7 +55,7 @@ export function TopBar({ activeView, isAdmin, onSelectView, onOpenExport }: TopB
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute left-0 right-0 -bottom-[15px] h-0.5 bg-amber-500"
+                  className="absolute left-0 right-0 bottom-0 h-0.5 bg-amber-500 rounded-full"
                 />
               )}
             </button>
@@ -69,7 +69,7 @@ export function TopBar({ activeView, isAdmin, onSelectView, onOpenExport }: TopB
           type="button"
           onClick={onOpenExport}
           aria-label="Export Video"
-          className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+          className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
         >
           <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
           <span className="sm:hidden">Export</span>

@@ -31,7 +31,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
   const [settings, setSettings] = useState<ExportSettings>({
     resolution: '720p',
     fps: project.fps,
-    includeBgm: project.bgmEnabled,
+    includeBgm: false,
     includeVoiceAudio: true,
     speedMultiplier: 1,
   });
@@ -116,8 +116,8 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
       aria-labelledby="export-modal-title"
       className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-lg rounded-2xl bg-[#11192B] border border-slate-700 shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+      <div className="w-full max-w-lg rounded-2xl bg-[#101624] border border-white/[0.12] shadow-2xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <div>
             <h2
               id="export-modal-title"
@@ -137,7 +137,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
               onClose();
             }}
             aria-label="Close export modal"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#161F33] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -152,7 +152,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
 
           {!isRendering && !result && authReady && !user && (
             <div className="space-y-4">
-              <div className="rounded-xl bg-[#0B1120] border border-slate-800 p-4 space-y-2">
+              <div className="rounded-xl bg-[#090D16] border border-white/[0.08] p-4 space-y-2">
                 <p className="font-display text-sm font-semibold text-slate-50">
                   Sign in to export your cartoon video
                 </p>
@@ -176,7 +176,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
                 <button
                   type="button"
                   onClick={onOpenPlans}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-200 bg-[#161F33] hover:bg-[#1D2942] border border-white/[0.08] transition-colors cursor-pointer"
                 >
                   View Plans (₹99–₹849)
                 </button>
@@ -200,7 +200,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
 
           {!isRendering && !result && authReady && user && account && !eligibility.allowed && (
             <div className="space-y-4">
-              <div className="rounded-xl bg-[#0B1120] border border-amber-500/30 p-4 space-y-2">
+              <div className="rounded-xl bg-[#090D16] border border-amber-500/30 p-4 space-y-2">
                 <div className="flex items-center gap-2 text-amber-400">
                   <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <p className="font-display text-sm font-semibold text-slate-50">
@@ -223,7 +223,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-[#161F33] transition-colors cursor-pointer"
                 >
                   Later
                 </button>
@@ -241,7 +241,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
 
           {!isRendering && !result && authReady && user && account && eligibility.allowed && (
             <>
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800 text-xs">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/[0.08] text-xs">
                 <span className="text-slate-300 font-mono-tabular">{quotaSummary}</span>
                 <button
                   type="button"
@@ -269,7 +269,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
                         resolution: e.target.value as ExportSettings['resolution'],
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                    className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
                   >
                     <option value="720p">720p HD (Fast)</option>
                     <option value="1080p">1080p Full HD</option>
@@ -292,7 +292,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
                         fps: Number(e.target.value) as 24 | 30,
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                    className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
                   >
                     <option value={24}>24 fps (Classic Cartoon)</option>
                     <option value={30}>30 fps (Smooth)</option>
@@ -300,7 +300,7 @@ export function ExportModal({ project, onClose, onOpenPlans }: ExportModalProps)
                 </div>
               </div>
 
-              <div className="space-y-2.5 pt-2 border-t border-slate-800">
+              <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
                 <label className="flex items-center justify-between text-xs text-slate-200 cursor-pointer">
                   <span>Include Background Music</span>
                   <input

@@ -4,7 +4,7 @@ import {
   computeMouthShape,
 } from '../engine/animation';
 import { selectDialoguePage } from '../engine/dialogueLayout';
-import type { Scene, TimelineLookup } from '../types/studio';
+import type { RenderStyle, Scene, TimelineLookup } from '../types/studio';
 import { drawBackdrop } from './backdrops';
 import { drawCartoonCharacter } from './characterRenderer';
 
@@ -38,7 +38,8 @@ function drawSpeechBubble(
   anchorY: number,
   width: number,
   height: number,
-  progress: number
+  progress: number,
+  renderStyle: RenderStyle = 'ghibli'
 ) {
   if (!text.trim()) return;
   const fontSize = Math.max(17, Math.round(height * 0.032));
@@ -64,25 +65,34 @@ function drawSpeechBubble(
   const boxX = Math.max(24, Math.min(width - boxW - 24, anchorX - boxW / 2));
   const boxY = Math.max(22, Math.min(height * 0.34, anchorY - boxH - 22));
 
+  const bubbleBg = renderStyle === 'ghibli' ? '#FFFDF7' : '#FFFFFF';
+  const bubbleStroke =
+    renderStyle === 'ghibli'
+      ? '#3D261C'
+      : renderStyle === '3d'
+        ? 'rgba(15, 23, 42, 0.25)'
+        : '#1B1726';
+  const strokeWidth = renderStyle === '3d' ? 2.5 : renderStyle === 'ghibli' ? 3 : 4;
+
   // Bubble shadow
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+  ctx.fillStyle = renderStyle === '3d' ? 'rgba(15, 23, 42, 0.32)' : 'rgba(15, 23, 42, 0.25)';
   ctx.beginPath();
   ctx.roundRect(boxX + 5, boxY + 6, boxW, boxH, 20);
   ctx.fill();
 
   // Bubble body
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = '#1B1726';
-  ctx.lineWidth = 4;
+  ctx.fillStyle = bubbleBg;
+  ctx.strokeStyle = bubbleStroke;
+  ctx.lineWidth = strokeWidth;
   ctx.beginPath();
   ctx.roundRect(boxX, boxY, boxW, boxH, 20);
   ctx.fill();
   ctx.stroke();
 
-  // Tail pointing toward speaker (seamless white fill masks bubble bottom stroke)
+  // Tail pointing toward speaker (seamless fill masks bubble bottom stroke)
   const tailBaseX = Math.max(boxX + 30, Math.min(boxX + boxW - 30, anchorX));
   const tailTipX = Math.max(boxX + 18, Math.min(boxX + boxW - 18, anchorX));
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = bubbleBg;
   ctx.beginPath();
   ctx.moveTo(tailBaseX - 15, boxY + boxH - 4);
   ctx.lineTo(tailTipX, boxY + boxH + 22);
@@ -90,8 +100,8 @@ function drawSpeechBubble(
   ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = '#1B1726';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = bubbleStroke;
+  ctx.lineWidth = strokeWidth;
   ctx.lineJoin = 'round';
   ctx.beginPath();
   ctx.moveTo(tailBaseX - 14, boxY + boxH);
@@ -165,8 +175,10 @@ export function renderSingleScene(
     isPlaying: boolean;
     customImages?: Map<string, HTMLImageElement>;
     showSelectionRings?: boolean;
+    renderStyle?: RenderStyle;
   }
 ) {
+  const renderStyle = options.renderStyle ?? 'ghibli';
   const cam = computeCameraTransform(scene.cameraMotion, progress, scene);
   const unitScale = Math.min(width, height) / 720;
 
@@ -179,7 +191,7 @@ export function renderSingleScene(
   const customImg = scene.customBackdropDataUrl
     ? options.customImages?.get(scene.customBackdropDataUrl) ?? null
     : null;
-  drawBackdrop(ctx, scene.backdrop, width, height, localTime, customImg);
+  drawBackdrop(ctx, scene.backdrop, width, height, localTime, customImg, renderStyle);
 
   // Sort characters by vertical baseline so foreground characters overlap cleanly
   const sortedChars = [...scene.characters].sort((a, b) => a.y - b.y);
@@ -205,7 +217,8 @@ export function renderSingleScene(
       unitScale,
       localTime,
       mouth,
-      Boolean(options.showSelectionRings && options.selectedCharacterId === char.id)
+      Boolean(options.showSelectionRings && options.selectedCharacterId === char.id),
+      renderStyle
     );
 
     if (isSpeaker) {
@@ -233,7 +246,8 @@ export function renderSingleScene(
       anchorY,
       width,
       height,
-      progress
+      progress,
+      renderStyle
     );
   }
 
@@ -269,6 +283,7 @@ export function renderTimelineFrame(
     isPlaying: boolean;
     customImages?: Map<string, HTMLImageElement>;
     showSelectionRings?: boolean;
+    renderStyle?: RenderStyle;
   }
 ) {
   ctx.clearRect(0, 0, width, height);

@@ -49,6 +49,7 @@ import type {
   BackdropId,
   CartoonProject,
   CharacterPreset,
+  RenderStyle,
   Scene,
   SceneCharacter,
 } from './types/studio';
@@ -417,9 +418,10 @@ export default function App() {
     }
   };
 
-  const handleAddCharacter = (preset: CharacterPreset) => {
+  const handleAddCharacter = (preset: CharacterPreset, customName?: string) => {
     const offsetX = 24 + ((activeScene.characters.length * 18) % 58);
     const newChar = createCharacterFromPreset(preset, {
+      name: customName?.trim() || preset.defaultName,
       x: offsetX,
       y: 84,
       flipX: offsetX > 52,
@@ -512,8 +514,9 @@ export default function App() {
       id: makeId('proj'),
       title: `Cartoon Episode ${projects.length + 1}`,
       aspectRatio: '16:9',
+      renderStyle: 'ghibli',
       fps: 30,
-      bgmEnabled: true,
+      bgmEnabled: false,
       bgmMood: 'playful',
       bgmVolume: 0.25,
       voiceSynthEnabled: true,
@@ -550,7 +553,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col bg-[#0B1120] text-slate-100 lg:overflow-hidden">
+    <div className="min-h-screen lg:h-screen flex flex-col bg-[#090D16] text-slate-100 lg:overflow-hidden">
       <TopBar
         activeView={activeView}
         isAdmin={isAdmin}
@@ -601,6 +604,10 @@ export default function App() {
                 }
                 onUpdateSceneAudio={(audio) => updateActiveScene({ audio })}
                 onAttachCustomVoiceover={handleAttachCustomVoiceover}
+                onOpenScriptImport={() => {
+                  setIsPlaying(false);
+                  setActiveView('script');
+                }}
               />
             </div>
 
@@ -619,6 +626,12 @@ export default function App() {
                 onToggleLoop={() => setLoopEnabled((l) => !l)}
                 onChangeAspectRatio={(aspectRatio: AspectRatio) =>
                   updateActiveProject((prev) => ({ ...prev, aspectRatio }))
+                }
+                onChangeRenderStyle={(renderStyle: RenderStyle) =>
+                  updateActiveProject((prev) => ({ ...prev, renderStyle }))
+                }
+                onToggleBgm={() =>
+                  updateActiveProject((prev) => ({ ...prev, bgmEnabled: !prev.bgmEnabled }))
                 }
                 onSelectCharacter={(id) => {
                   setSelectedCharacterId(id);
@@ -702,7 +715,7 @@ export default function App() {
       )}
 
       {activeView === 'plans' && (
-        <PlansView onOpenAdmin={isAdmin ? () => setActiveView('admin') : undefined} />
+        <PlansView onOpenAdmin={() => setActiveView('admin')} />
       )}
 
       {activeView === 'admin' && <AdminDashboardView />}

@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import {
+  Building2,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
+  Landmark,
   LogIn,
   LogOut,
+  QrCode,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -14,11 +17,13 @@ import {
   buildUpiPaymentUri,
   formatInr,
   hasConfiguredBankDetails,
+  hasConfiguredPayoutAccount,
   sanitizeExternalPaymentUrl,
   validateUtrReference,
 } from '../engine/monetization';
 import { submitPaymentOrder } from '../firebase/monetizationService';
 import type { PaymentMethod, SubscriptionPlan } from '../types/monetization';
+import { UpiQrCode } from './UpiQrCode';
 
 interface PlansViewProps {
   onOpenAdmin?: () => void;
@@ -48,6 +53,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
 
   const safePaymentLink = sanitizeExternalPaymentUrl(config.paymentLink);
   const hasBankAccount = hasConfiguredBankDetails(config);
+  const payoutReady = hasConfiguredPayoutAccount(config);
 
   const handleCopyText = async (key: string, value: string) => {
     if (!value) return;
@@ -79,7 +85,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
       setSubmitSuccess(
         `Payment reference ${check.clean} submitted for ${selectedPlan.name} (${formatInr(
           selectedPlan.priceInr
-        )}). Your subscription will activate once verified.`
+        )}). Your subscription activates once verified.`
       );
       setUtrInput('');
       setSelectedPlan(null);
@@ -101,27 +107,43 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
       : null;
 
   return (
-    <main className="flex-1 overflow-y-auto bg-[#0B1120] p-5 md:p-10">
+    <main className="flex-1 overflow-y-auto bg-[#090D16] p-5 md:p-10">
       <div className="max-w-6xl mx-auto space-y-8">
         {/* Header & Account Quota Strip */}
-        <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-slate-800">
+        <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-white/[0.08]">
           <div className="space-y-1.5">
-            <h1 className="font-display text-2xl md:text-3xl font-bold text-slate-50 tracking-tight">
+            <h1 className="font-display text-2xl md:text-3xl font-bold text-slate-50 tracking-tight text-balance">
               Creator Subscription Plans
             </h1>
             <p className="text-sm text-slate-400 max-w-2xl">
               Every creator gets{' '}
-              <span className="text-slate-100 font-semibold font-mono-tabular">
+              <span className="text-slate-100 font-semibold tabular-nums">
                 {config.freeVideoLimit} free cartoon video exports
               </span>{' '}
-              with no duration limit. Upgrade anytime to unlock more exports and Full HD 1080p.
+              with no duration limit. Upgrade anytime via UPI QR or Bank Transfer.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onOpenAdmin && (
+              <button
+                type="button"
+                data-testid="owner-payout-setup-btn"
+                onClick={onOpenAdmin}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  isAdmin
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
+                    : 'bg-[#101624] border-white/[0.1] text-slate-200 hover:border-amber-500/50'
+                }`}
+              >
+                <Landmark className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                <span>{isAdmin ? 'Payout Account & Admin' : 'Owner Bank & UPI Setup'}</span>
+              </button>
+            )}
+
             {user ? (
               <>
-                <div className="text-right">
+                <div className="text-right px-2">
                   <div className="text-xs font-semibold text-slate-100">
                     {account?.displayName || user.email || user.phoneNumber || 'Creator'}
                   </div>
@@ -134,20 +156,10 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                         : `${eligibility.remainingFree} of ${config.freeVideoLimit} free left`}
                   </div>
                 </div>
-                {isAdmin && onOpenAdmin && (
-                  <button
-                    type="button"
-                    onClick={onOpenAdmin}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                    <span>Developer Console</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => void signOutUser()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#162036] hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#161F33] hover:bg-[#1D2942] border border-white/[0.08] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Sign Out</span>
@@ -157,7 +169,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
               <button
                 type="button"
                 onClick={openAuthModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <LogIn className="w-4 h-4" aria-hidden="true" />
                 <span>Sign In / Sign Up</span>
@@ -165,6 +177,31 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
             )}
           </div>
         </div>
+
+        {/* Owner Quick Reminder Banner when Payout Account isn't configured yet */}
+        {!payoutReady && onOpenAdmin && isAdmin && (
+          <div className="p-4 rounded-xl bg-[#101624] border border-amber-500/40 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-slate-100">
+                  Add your receiving UPI ID or Bank Account so customers can pay you directly
+                </p>
+                <p className="text-xs text-slate-400">
+                  Once saved, your live UPI QR code and Bank Transfer details appear automatically on
+                  every plan checkout.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Add Bank / UPI Now
+            </button>
+          </div>
+        )}
 
         {authError && (
           <p role="alert" className="text-xs font-medium text-rose-400">
@@ -184,7 +221,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
 
         {/* 5 INR Subscription Plan Cards */}
         <section aria-label="Subscription plans">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
             {config.plans.map((plan) => {
               const isCurrentPlan =
                 account?.planId === plan.id && eligibility.mode !== 'locked';
@@ -194,8 +231,8 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                   data-testid={`plan-card-${plan.priceInr}`}
                   className={`rounded-xl p-5 flex flex-col justify-between border transition-colors ${
                     plan.highlight
-                      ? 'bg-[#162139] border-amber-500'
-                      : 'bg-[#11192B] border-slate-800 hover:border-slate-700'
+                      ? 'bg-[#141D32] border-amber-500'
+                      : 'bg-[#101624] border-white/[0.08] hover:border-white/[0.2]'
                   }`}
                 >
                   <div className="space-y-4">
@@ -213,7 +250,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                       <p className="text-xs text-slate-400">{plan.tagline}</p>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-800/80">
+                    <div className="pt-3 border-t border-white/[0.08]">
                       <div className="flex items-baseline gap-1">
                         <span className="font-display text-3xl font-extrabold text-slate-50 font-mono-tabular">
                           {formatInr(plan.priceInr)}
@@ -257,7 +294,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                       className={`w-full py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         plan.highlight
                           ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                          : 'bg-slate-800 hover:bg-slate-700 text-slate-100'
+                          : 'bg-[#182238] hover:bg-[#22304D] text-slate-100 border border-white/[0.06]'
                       }`}
                     >
                       {isCurrentPlan
@@ -271,9 +308,30 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
           </div>
         </section>
 
+        {/* Accepted Payment Methods Summary */}
+        <section
+          aria-label="Accepted payment methods"
+          className="pt-4 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400"
+        >
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5 text-slate-200 font-medium">
+              <QrCode className="w-4 h-4 text-amber-400" aria-hidden="true" />
+              <span>Instant UPI QR (GPay / PhonePe / Paytm)</span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5 text-slate-200 font-medium">
+              <Building2 className="w-4 h-4 text-amber-400" aria-hidden="true" />
+              <span>Direct Bank Transfer (IMPS / NEFT)</span>
+            </span>
+          </div>
+          <span className="text-xs text-slate-400">
+            Support: <span className="text-slate-200 font-mono-tabular">{config.supportContact}</span>
+          </span>
+        </section>
+
         {/* User Payment Order History */}
         {user && (
-          <section aria-label="My subscription orders" className="space-y-3 pt-4 border-t border-slate-800">
+          <section aria-label="My subscription orders" className="space-y-3 pt-4 border-t border-white/[0.08]">
             <h2 className="font-display text-base font-bold text-slate-100">
               Your Payment History
             </h2>
@@ -284,10 +342,10 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                 {config.freeVideoLimit} free exports.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[#11192B]">
+              <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#101624]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-slate-800 text-slate-400">
+                    <tr className="border-b border-white/[0.08] text-slate-400">
                       <th className="py-3 px-4 font-semibold">Plan</th>
                       <th className="py-3 px-4 font-semibold text-right">Amount</th>
                       <th className="py-3 px-4 font-semibold">UTR / Reference</th>
@@ -295,9 +353,9 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                       <th className="py-3 px-4 font-semibold text-right">Date</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70">
+                  <tbody className="divide-y divide-white/[0.06]">
                     {userOrders.map((ord) => (
-                      <tr key={ord.id} className="hover:bg-slate-800/30">
+                      <tr key={ord.id} className="hover:bg-white/[0.02]">
                         <td className="py-3 px-4 font-medium text-slate-100">{ord.planName}</td>
                         <td className="py-3 px-4 text-right font-mono-tabular text-slate-100">
                           {formatInr(ord.amountInr)}
@@ -343,8 +401,8 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
           aria-labelledby="checkout-dialog-title"
           className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#11192B] border border-slate-700 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+          <div className="w-full max-w-lg rounded-2xl bg-[#101624] border border-white/[0.12] shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
               <div>
                 <h2
                   id="checkout-dialog-title"
@@ -364,7 +422,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                 type="button"
                 onClick={() => setSelectedPlan(null)}
                 aria-label="Close checkout dialog"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#161F33] cursor-pointer"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -388,49 +446,62 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                 </div>
               ) : (
                 <>
-                  {/* Step 1: Pay Owner via UPI, Bank Account, or Payment Link */}
-                  <div className="space-y-3 p-4 rounded-xl bg-[#0B1120] border border-slate-800">
-                    <div className="text-xs font-semibold text-slate-200">
-                      Step 1: Pay {formatInr(selectedPlan.priceInr)} to {config.merchantName}
+                  {/* Step 1: Pay Owner via Scannable UPI QR, Bank Account, or Payment Link */}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-100">
+                        Step 1: Pay {formatInr(selectedPlan.priceInr)} to {config.merchantName}
+                      </span>
                     </div>
 
                     {config.upiId && (
-                      <div className="space-y-2">
-                        <div className="text-[11px] font-medium text-slate-400">
-                          UPI ID (GPay / PhonePe / Paytm)
-                        </div>
-                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#162036] border border-slate-700">
-                          <span className="text-xs font-mono-tabular text-slate-100 truncate">
-                            {config.upiId}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyText('upi', config.upiId)}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 hover:text-amber-300 shrink-0 cursor-pointer"
-                          >
-                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{copiedKey === 'upi' ? 'Copied' : 'Copy UPI'}</span>
-                          </button>
-                        </div>
-
+                      <div className="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b border-white/[0.08]">
                         {upiDeepLink && (
-                          <a
-                            href={upiDeepLink}
-                            className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 transition-colors"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                            <span>Pay {formatInr(selectedPlan.priceInr)} via UPI App</span>
-                          </a>
+                          <UpiQrCode
+                            value={upiDeepLink}
+                            size={128}
+                            label={`Scan to pay ${formatInr(selectedPlan.priceInr)}`}
+                          />
                         )}
+                        <div className="flex-1 w-full space-y-2.5">
+                          <div>
+                            <div className="text-[11px] font-medium text-slate-400 mb-1">
+                              UPI ID (GPay / PhonePe / Paytm)
+                            </div>
+                            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1]">
+                              <span className="text-xs font-mono-tabular text-slate-100 truncate">
+                                {config.upiId}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyText('upi', config.upiId)}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 hover:text-amber-300 shrink-0 cursor-pointer"
+                              >
+                                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>{copiedKey === 'upi' ? 'Copied' : 'Copy'}</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {upiDeepLink && (
+                            <a
+                              href={upiDeepLink}
+                              className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#161F33] hover:bg-[#1D2942] border border-white/[0.08] text-xs font-semibold text-slate-100 transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                              <span>Pay {formatInr(selectedPlan.priceInr)} in UPI App</span>
+                            </a>
+                          )}
+                        </div>
                       </div>
                     )}
 
                     {hasBankAccount && (
-                      <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                      <div className="space-y-2 pb-4 border-b border-white/[0.08]">
                         <div className="text-[11px] font-medium text-slate-400">
                           Direct Bank Account (IMPS / NEFT)
                         </div>
-                        <div className="rounded-lg bg-[#162036] border border-slate-700 p-3 space-y-2 text-xs">
+                        <div className="space-y-2 text-xs">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-slate-400">Account Holder</span>
                             <span className="font-semibold text-slate-100 text-right">
@@ -481,13 +552,15 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                       </div>
                     )}
 
-                    {!config.upiId && !hasBankAccount && !safePaymentLink && (
-                      <p className="text-xs text-slate-400 leading-relaxed">
-                        Receiving UPI or Bank account details have not been added yet by the app
-                        owner. Contact{' '}
-                        <span className="text-slate-200">{config.supportContact}</span> for payment
-                        details, then enter your transaction reference below.
-                      </p>
+                    {!payoutReady && (
+                      <div className="p-3.5 rounded-lg bg-[#090D16] border border-white/[0.08] space-y-2">
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                          Receiving UPI or Bank account details have not been added yet by the app
+                          owner. Contact{' '}
+                          <span className="text-slate-100 font-mono-tabular">{config.supportContact}</span>{' '}
+                          or ask the owner to add their account in Owner Payout Setup.
+                        </p>
+                      </div>
                     )}
 
                     {safePaymentLink && (
@@ -495,7 +568,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                         href={safePaymentLink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#162036] hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-100 transition-colors"
+                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-[#161F33] hover:bg-[#1D2942] border border-white/[0.08] text-xs font-semibold text-slate-100 transition-colors"
                       >
                         <ExternalLink className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
                         <span>Open Online Payment Checkout</span>
@@ -504,7 +577,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                   </div>
 
                   {/* Step 2: Submit UTR / Transaction ID */}
-                  <form onSubmit={handleSubmitOrder} className="space-y-4">
+                  <form onSubmit={handleSubmitOrder} className="space-y-4 pt-3 border-t border-white/[0.08]">
                     <div>
                       <label
                         htmlFor="checkout-method"
@@ -516,7 +589,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                         id="checkout-method"
                         value={paymentMethod}
                         onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                        className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
                       >
                         <option value="upi">UPI (PhonePe / GPay / Paytm / BHIM)</option>
                         <option value="bank_transfer">Bank Transfer (IMPS / NEFT)</option>
@@ -543,7 +616,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                           if (submitError) setSubmitError(null);
                         }}
                         placeholder="e.g. 423512345678"
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs font-mono-tabular text-slate-100 focus:outline-none focus:border-amber-500"
+                        className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs font-mono-tabular text-slate-100 focus:outline-none focus:border-amber-500"
                       />
                     </div>
 
@@ -557,7 +630,7 @@ export function PlansView({ onOpenAdmin }: PlansViewProps) {
                       <button
                         type="button"
                         onClick={() => setSelectedPlan(null)}
-                        className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
+                        className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-[#161F33] cursor-pointer"
                       >
                         Cancel
                       </button>

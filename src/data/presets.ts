@@ -11,9 +11,10 @@ import type {
 
 export const CHARACTER_PRESETS: CharacterPreset[] = [
   {
+    id: 'raju',
     archetype: 'boy',
     label: 'Raju',
-    role: 'Hero Kid',
+    role: 'Bachha · Boy',
     defaultName: 'Raju',
     skinColor: '#F3C09A',
     hairColor: '#1E1B2E',
@@ -24,9 +25,10 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
     defaultVoiceStyle: 'boy',
   },
   {
+    id: 'chinki',
     archetype: 'girl',
     label: 'Chinki',
-    role: 'Smart Friend',
+    role: 'Bachhi · Girl',
     defaultName: 'Chinki',
     skinColor: '#F5C6A5',
     hairColor: '#2A1810',
@@ -37,9 +39,10 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
     defaultVoiceStyle: 'girl',
   },
   {
+    id: 'chintu',
     archetype: 'sidekick',
     label: 'Chintu',
-    role: 'Funny Buddy',
+    role: 'Chhota Bachha',
     defaultName: 'Chintu',
     skinColor: '#E8B189',
     hairColor: '#3B2314',
@@ -50,9 +53,38 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
     defaultVoiceStyle: 'funny',
   },
   {
+    id: 'saas',
+    archetype: 'grandma',
+    label: 'Saas Maa',
+    role: 'Mother-in-Law',
+    defaultName: 'Saas Maa',
+    skinColor: '#E8B590',
+    hairColor: '#334155',
+    outfitColor: '#9D174D',
+    accentColor: '#FACC15',
+    accessory: 'none',
+    voicePitch: 0.96,
+    defaultVoiceStyle: 'woman',
+  },
+  {
+    id: 'sasur',
+    archetype: 'elder',
+    label: 'Sasur Ji',
+    role: 'Father-in-Law',
+    defaultName: 'Sasur Ji',
+    skinColor: '#DDA982',
+    hairColor: '#CBD5E1',
+    outfitColor: '#475569',
+    accentColor: '#F59E0B',
+    accessory: 'glasses',
+    voicePitch: 0.82,
+    defaultVoiceStyle: 'man',
+  },
+  {
+    id: 'dada',
     archetype: 'elder',
     label: 'Dada Ji',
-    role: 'Wise Storyteller',
+    role: 'Grandfather',
     defaultName: 'Dada Ji',
     skinColor: '#DFAA83',
     hairColor: '#E2E8F0',
@@ -63,6 +95,49 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
     defaultVoiceStyle: 'deep',
   },
   {
+    id: 'dadi',
+    archetype: 'grandma',
+    label: 'Dadi Maa',
+    role: 'Grandmother',
+    defaultName: 'Dadi Maa',
+    skinColor: '#E5B28D',
+    hairColor: '#E2E8F0',
+    outfitColor: '#BE185D',
+    accentColor: '#FDE68A',
+    accessory: 'glasses',
+    voicePitch: 0.94,
+    defaultVoiceStyle: 'woman',
+  },
+  {
+    id: 'bahu',
+    archetype: 'woman',
+    label: 'Bahu / Maa',
+    role: 'Mom · Ad Host',
+    defaultName: 'Bahu',
+    skinColor: '#F2BF9A',
+    hairColor: '#1E1B2E',
+    outfitColor: '#0F766E',
+    accentColor: '#F59E0B',
+    accessory: 'none',
+    voicePitch: 1.08,
+    defaultVoiceStyle: 'woman',
+  },
+  {
+    id: 'papa',
+    archetype: 'man',
+    label: 'Papa / Host',
+    role: 'Dad · Ad Anchor',
+    defaultName: 'Papa',
+    skinColor: '#E5B18B',
+    hairColor: '#1E293B',
+    outfitColor: '#1D4ED8',
+    accentColor: '#F59E0B',
+    accessory: 'none',
+    voicePitch: 0.92,
+    defaultVoiceStyle: 'man',
+  },
+  {
+    id: 'sheru',
     archetype: 'lion',
     label: 'Sheru',
     role: 'Jungle Mascot',
@@ -76,6 +151,7 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
     defaultVoiceStyle: 'deep',
   },
   {
+    id: 'bolt',
     archetype: 'robot',
     label: 'Prof. Bolt',
     role: 'Quirky Bot',
@@ -215,14 +291,17 @@ export function createCharacterFromPreset(
 }
 
 export function createStarterProject(): CartoonProject {
-  const raju1 = createCharacterFromPreset(CHARACTER_PRESETS[0], {
+  const byId = (id: string) =>
+    CHARACTER_PRESETS.find((p) => p.id === id) ?? CHARACTER_PRESETS[0];
+
+  const raju1 = createCharacterFromPreset(byId('raju'), {
     id: 'char-raju-1',
     x: 30,
     y: 84,
     pose: 'wave',
     expression: 'excited',
   });
-  const chinki1 = createCharacterFromPreset(CHARACTER_PRESETS[1], {
+  const chinki1 = createCharacterFromPreset(byId('chinki'), {
     id: 'char-chinki-1',
     x: 68,
     y: 84,
@@ -231,7 +310,7 @@ export function createStarterProject(): CartoonProject {
     expression: 'happy',
   });
 
-  const raju2 = createCharacterFromPreset(CHARACTER_PRESETS[0], {
+  const raju2 = createCharacterFromPreset(byId('raju'), {
     id: 'char-raju-2',
     x: 24,
     targetX: 40,
@@ -239,7 +318,7 @@ export function createStarterProject(): CartoonProject {
     pose: 'walk',
     expression: 'happy',
   });
-  const chinki2 = createCharacterFromPreset(CHARACTER_PRESETS[1], {
+  const chinki2 = createCharacterFromPreset(byId('chinki'), {
     id: 'char-chinki-2',
     x: 64,
     y: 85,
@@ -247,7 +326,7 @@ export function createStarterProject(): CartoonProject {
     pose: 'talk',
     expression: 'surprised',
   });
-  const sheru2 = createCharacterFromPreset(CHARACTER_PRESETS[4], {
+  const sheru2 = createCharacterFromPreset(byId('sheru'), {
     id: 'char-sheru-2',
     x: 82,
     y: 85,
@@ -257,7 +336,7 @@ export function createStarterProject(): CartoonProject {
     expression: 'laughing',
   });
 
-  const sheru3 = createCharacterFromPreset(CHARACTER_PRESETS[4], {
+  const sheru3 = createCharacterFromPreset(byId('sheru'), {
     id: 'char-sheru-3',
     x: 32,
     y: 85,
@@ -265,7 +344,7 @@ export function createStarterProject(): CartoonProject {
     pose: 'talk',
     expression: 'happy',
   });
-  const chintu3 = createCharacterFromPreset(CHARACTER_PRESETS[2], {
+  const chintu3 = createCharacterFromPreset(byId('chintu'), {
     id: 'char-chintu-3',
     x: 66,
     y: 85,
@@ -274,21 +353,21 @@ export function createStarterProject(): CartoonProject {
     expression: 'excited',
   });
 
-  const raju4 = createCharacterFromPreset(CHARACTER_PRESETS[0], {
+  const raju4 = createCharacterFromPreset(byId('raju'), {
     id: 'char-raju-4',
     x: 26,
     y: 84,
     pose: 'dance',
     expression: 'laughing',
   });
-  const chinki4 = createCharacterFromPreset(CHARACTER_PRESETS[1], {
+  const chinki4 = createCharacterFromPreset(byId('chinki'), {
     id: 'char-chinki-4',
     x: 50,
     y: 84,
     pose: 'celebrate',
     expression: 'excited',
   });
-  const sheru4 = createCharacterFromPreset(CHARACTER_PRESETS[4], {
+  const sheru4 = createCharacterFromPreset(byId('sheru'), {
     id: 'char-sheru-4',
     x: 74,
     y: 84,
@@ -358,7 +437,8 @@ export function createStarterProject(): CartoonProject {
     title: 'Raju & Chinki — Jungle Mystery',
     aspectRatio: '16:9',
     fps: 30,
-    bgmEnabled: true,
+    renderStyle: 'ghibli',
+    bgmEnabled: false,
     bgmMood: 'playful',
     bgmVolume: 0.25,
     voiceSynthEnabled: true,
@@ -383,3 +463,13 @@ Chinki: Kitna sundar nazara hai! Hum is story mein jitne chahein utne scenes jod
 
 [beach]
 Raju: Aaj ka safar yaadgaar ban gaya! Video export karke sabke saath share karte hain!`;
+
+export const SAMPLE_AD_FAMILY_SCRIPT = `[livingroom]
+Saas Maa: Bahu! Aaj chai mein itni der kyun ho rahi hai? Sasur Ji aur Dada Ji kab se intezaar kar rahe hain!
+Bahu: Bas ek minute Saas Maa! Nayi Masala Chai patti se bana rahi hoon, poore ghar mein khushboo fail jayegi.
+Sasur Ji: Wah Bahu! Is chai ka swad toh bilkul lajawab lag raha hai.
+
+[village]
+Dada Ji: Arre bachcho, Dadi Maa ke saath aakar subah ki taazi hawa mein nashta karo!
+Dadi Maa: Haan Raju aur Chinki, sabke liye garma-garam chai aur laddoo taiyar hain!
+Bachhe: Yay! Dadi Maa ke haath ke laddoo aur yeh chai sabse best hai!`;

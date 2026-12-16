@@ -6,6 +6,7 @@ import {
   DEFAULT_MONETIZATION_CONFIG,
   DEFAULT_PLANS,
   evaluateExportEligibility,
+  hasConfiguredPayoutAccount,
   normalizeIndianPhoneNumber,
   sanitizeExternalPaymentUrl,
   validateBankAccountNumber,
@@ -203,5 +204,20 @@ test('UTR, UPI, Bank, IFSC, Phone, Email, and payment link validators reject uns
   assert.equal(
     sanitizeExternalPaymentUrl('https://rzp.io/l/tooncraft'),
     'https://rzp.io/l/tooncraft'
+  );
+
+  assert.equal(hasConfiguredPayoutAccount(DEFAULT_MONETIZATION_CONFIG), false);
+  assert.equal(
+    hasConfiguredPayoutAccount({ ...DEFAULT_MONETIZATION_CONFIG, upiId: 'sunita@okaxis' }),
+    true
+  );
+  assert.equal(
+    hasConfiguredPayoutAccount({
+      ...DEFAULT_MONETIZATION_CONFIG,
+      bankAccountHolder: 'Sunita Thakur',
+      bankAccountNumber: '123456789012',
+      bankIfscCode: 'SBIN0001234',
+    }),
+    true
   );
 });

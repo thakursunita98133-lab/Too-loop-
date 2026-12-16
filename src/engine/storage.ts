@@ -17,7 +17,23 @@ export function loadSavedProjects(): CartoonProject[] {
       const starter = createStarterProject();
       return [starter];
     }
-    return parsed;
+    let migrated = false;
+    const updated = parsed.map((p) => {
+      if (!p.renderStyle) {
+        migrated = true;
+        return {
+          ...p,
+          renderStyle: 'ghibli' as const,
+          bgmEnabled: false,
+          voiceSynthEnabled: true,
+        };
+      }
+      return p;
+    });
+    if (migrated) {
+      saveAllProjects(updated);
+    }
+    return updated;
   } catch {
     return [createStarterProject()];
   }

@@ -124,6 +124,9 @@ async function prepareScenesWithCharacterVoices(
     }
   }
 
+  let failedCount = 0;
+  let lastVoiceErr: string | null = null;
+
   for (let k = 0; k < pendingIndices.length; k += 1) {
     if (abortSignal.aborted) {
       throw new Error('Export cancelled');
@@ -149,12 +152,25 @@ async function prepareScenesWithCharacterVoices(
         duration: computeAutoFitDuration(scene.duration, clip.durationSec),
         audio: buildSceneAudioFromClip(clip, scene.audio?.volume ?? 1),
       };
+      if (k < pendingIndices.length - 1) {
+        await new Promise((r) => window.setTimeout(r, 180));
+      }
     } catch (err) {
       if (abortSignal.aborted) {
         throw new Error('Export cancelled');
       }
-      console.warn(`Skipped AI voice for scene ${sceneIdx + 1}:`, err);
+      failedCount += 1;
+      lastVoiceErr =
+        err instanceof Error ? err.message : 'Character voice generation failed.';
+      console.warn(`Voice generation failed for scene ${sceneIdx + 1}:`, err);
     }
+  }
+
+  if (failedCount > 0 && failedCount === pendingIndices.length) {
+    throw new Error(
+      lastVoiceErr ||
+        'Could not generate character dialogue voices. Please check internet connection or record My Voiceover.'
+    );
   }
 
   return resolved;
@@ -163,7 +179,7 @@ async function prepareScenesWithCharacterVoices(
 /**
  * Exports an unlimited-length cartoon project into a downloadable WebM video file
  * by streaming frames directly from an offscreen HD canvas + mixed Web Audio track
- * (BGM + real Gemini AI character voices + recorded voiceovers).
+ * (real Gemini AI character voices + recorded voiceovers + optional BGM).
  */
 export async function exportProjectToVideo(
   project: CartoonProject,
@@ -185,7 +201,7 @@ export async function exportProjectToVideo(
     ? await prepareScenesWithCharacterVoices(
         project.scenes,
         baseDuration,
-        project.voiceSynthEnabled,
+        true,
         onProgress,
         abortSignal
       )
@@ -319,6 +335,7 @@ export async function exportProjectToVideo(
       isPlaying: true,
       customImages,
       showSelectionRings: false,
+      renderStyle: project.renderStyle ?? 'ghibli',
     });
   }
 
@@ -382,6 +399,7 @@ export async function exportProjectToVideo(
           isPlaying: true,
           customImages,
           showSelectionRings: false,
+          renderStyle: project.renderStyle ?? 'ghibli',
         });
 
         onProgress({

@@ -23,7 +23,7 @@ export const DEFAULT_PLANS: SubscriptionPlan[] = [
       '15 HD cartoon video exports',
       'No video duration limit',
       '30 days validity',
-      'All 6 cartoon characters & 8 scenes',
+      'All 11+ cartoon & family characters',
     ],
   },
   {
@@ -291,6 +291,14 @@ export function hasConfiguredBankDetails(config: MonetizationConfig): boolean {
     config.bankAccountHolder.trim() &&
       config.bankAccountNumber.trim() &&
       config.bankIfscCode.trim()
+  );
+}
+
+export function hasConfiguredPayoutAccount(config: MonetizationConfig): boolean {
+  return Boolean(
+    config.upiId.trim() ||
+      hasConfiguredBankDetails(config) ||
+      sanitizeExternalPaymentUrl(config.paymentLink)
   );
 }
 

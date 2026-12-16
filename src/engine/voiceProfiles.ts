@@ -22,6 +22,8 @@ export interface ValidatedTtsRequest {
 const VALID_VOICE_STYLES = new Set<Exclude<VoiceStyle, 'none'>>([
   'boy',
   'girl',
+  'woman',
+  'man',
   'funny',
   'deep',
   'robot',
@@ -32,6 +34,9 @@ const VALID_ARCHETYPES = new Set<CharacterArchetype>([
   'girl',
   'sidekick',
   'elder',
+  'grandma',
+  'woman',
+  'man',
   'lion',
   'robot',
 ]);
@@ -66,10 +71,14 @@ export function getDefaultVoiceStyleForArchetype(
       return 'boy';
     case 'girl':
       return 'girl';
+    case 'grandma':
+    case 'woman':
+      return 'woman';
+    case 'man':
+      return 'man';
     case 'sidekick':
       return 'funny';
     case 'elder':
-      return 'deep';
     case 'lion':
       return 'deep';
     case 'robot':
@@ -104,6 +113,33 @@ export function resolveCharacterVoiceProfile(
         label: 'Kore · Kid Girl',
       };
       break;
+    case 'woman':
+      if (archetype === 'grandma') {
+        base = {
+          voiceName: 'Kore',
+          stylePrompt:
+            'Expressive, mature Indian grandmother or mother-in-law (Dadi / Saas) speaking animated family story dialogue clearly',
+          label: 'Kore · Saas / Dadi',
+        };
+      } else {
+        base = {
+          voiceName: 'Kore',
+          stylePrompt:
+            'Warm, confident, expressive Indian woman or ad presenter (Bahu / Maa) speaking natural dialogue clearly',
+          label: 'Kore · Woman / Bahu',
+        };
+      }
+      break;
+    case 'man':
+      base = {
+        voiceName: 'Charon',
+        stylePrompt:
+          archetype === 'elder'
+            ? 'Dignified, warm, expressive Indian father-in-law (Sasur Ji) speaking animated dialogue clearly'
+            : 'Confident, engaging Indian father or commercial ad anchor speaking energetic dialogue clearly',
+        label: archetype === 'elder' ? 'Charon · Sasur Ji' : 'Charon · Papa / Ad Host',
+      };
+      break;
     case 'funny':
       base = {
         voiceName: 'Zephyr',
@@ -124,8 +160,8 @@ export function resolveCharacterVoiceProfile(
         base = {
           voiceName: 'Charon',
           stylePrompt:
-            'Warm, deep, wise Indian grandfather cartoon storyteller voice speaking expressively',
-          label: 'Charon · Deep Storyteller',
+            'Warm, deep, wise Indian grandfather (Dada Ji) cartoon storyteller voice speaking expressively',
+          label: 'Charon · Dada Ji / Elder',
         };
       }
       break;

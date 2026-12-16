@@ -15,6 +15,9 @@ test('maps every cartoon character archetype to its distinct default voice style
   assert.equal(getDefaultVoiceStyleForArchetype('girl'), 'girl');
   assert.equal(getDefaultVoiceStyleForArchetype('sidekick'), 'funny');
   assert.equal(getDefaultVoiceStyleForArchetype('elder'), 'deep');
+  assert.equal(getDefaultVoiceStyleForArchetype('grandma'), 'woman');
+  assert.equal(getDefaultVoiceStyleForArchetype('woman'), 'woman');
+  assert.equal(getDefaultVoiceStyleForArchetype('man'), 'man');
   assert.equal(getDefaultVoiceStyleForArchetype('lion'), 'deep');
   assert.equal(getDefaultVoiceStyleForArchetype('robot'), 'robot');
 
@@ -22,6 +25,9 @@ test('maps every cartoon character archetype to its distinct default voice style
   const girl = resolveCharacterVoiceProfile('girl', 'girl', 'happy');
   const funny = resolveCharacterVoiceProfile('funny', 'sidekick', 'laughing');
   const elder = resolveCharacterVoiceProfile('deep', 'elder', 'thinking');
+  const grandma = resolveCharacterVoiceProfile('woman', 'grandma', 'happy');
+  const woman = resolveCharacterVoiceProfile('woman', 'woman', 'excited');
+  const man = resolveCharacterVoiceProfile('man', 'man', 'happy');
   const lion = resolveCharacterVoiceProfile('deep', 'lion', 'excited');
   const robot = resolveCharacterVoiceProfile('robot', 'robot', 'surprised');
 
@@ -29,13 +35,27 @@ test('maps every cartoon character archetype to its distinct default voice style
   assert.equal(girl?.voiceName, 'Kore');
   assert.equal(funny?.voiceName, 'Zephyr');
   assert.equal(elder?.voiceName, 'Charon');
+  assert.equal(grandma?.voiceName, 'Kore');
+  assert.equal(woman?.voiceName, 'Kore');
+  assert.equal(man?.voiceName, 'Charon');
   assert.equal(lion?.voiceName, 'Fenrir');
   assert.equal(robot?.voiceName, 'Fenrir');
 
   assert.match(boy?.stylePrompt ?? '', /excited/i);
   assert.match(elder?.stylePrompt ?? '', /storyteller/i);
+  assert.match(grandma?.stylePrompt ?? '', /Dadi \/ Saas/i);
+  assert.match(woman?.stylePrompt ?? '', /Bahu \/ Maa/i);
+  assert.match(man?.stylePrompt ?? '', /ad anchor/i);
   assert.match(lion?.stylePrompt ?? '', /lion/i);
   assert.equal(resolveCharacterVoiceProfile('none', 'boy'), null);
+
+  const validWoman = validateTtsRequestBody({
+    text: 'Naya herbal tel try karo!',
+    voiceStyle: 'woman',
+    archetype: 'grandma',
+    expression: 'happy',
+  });
+  assert.equal(validWoman.ok, true);
 });
 
 test('buildVoiceCacheKey normalizes whitespace and distinguishes character voices', () => {

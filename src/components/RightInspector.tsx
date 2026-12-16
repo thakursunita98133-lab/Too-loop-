@@ -172,16 +172,17 @@ export function RightInspector({
     scene.audio?.durationSec
   );
   const needsMoreTime = recommendedMinDuration > scene.duration + 0.1;
+
   return (
     <aside
       aria-label="Inspector properties"
-      className="w-full lg:w-[300px] shrink-0 bg-[#11192B] border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col overflow-hidden"
+      className="w-full lg:w-[308px] shrink-0 bg-[#101624] border-t lg:border-t-0 lg:border-l border-white/[0.08] flex flex-col overflow-hidden"
     >
-      <div className="p-3 border-b border-slate-800">
+      <div className="p-3 border-b border-white/[0.08]">
         <div
           role="tablist"
           aria-label="Inspector sections"
-          className="grid grid-cols-2 gap-1 p-1 bg-[#0B1120] rounded-lg border border-slate-800/80"
+          className="grid grid-cols-2 gap-1 p-1 bg-[#090D16] rounded-lg border border-white/[0.06]"
         >
           <button
             type="button"
@@ -190,7 +191,7 @@ export function RightInspector({
             onClick={() => onChangeTab('scene')}
             className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               inspectorTab === 'scene'
-                ? 'bg-slate-800 text-amber-400'
+                ? 'bg-[#1A243A] text-amber-400'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -203,7 +204,7 @@ export function RightInspector({
             onClick={() => onChangeTab('character')}
             className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               inspectorTab === 'character'
-                ? 'bg-slate-800 text-amber-400'
+                ? 'bg-[#1A243A] text-amber-400'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -227,7 +228,7 @@ export function RightInspector({
                 type="text"
                 value={scene.title}
                 onChange={(e) => onUpdateScene({ title: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -253,7 +254,7 @@ export function RightInspector({
                     onUpdateScene({ duration: sanitizeSceneDuration(val) });
                   }
                 }}
-                className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs font-mono-tabular text-slate-100 focus:outline-none focus:border-amber-500"
+                className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs font-mono-tabular text-slate-100 focus:outline-none focus:border-amber-500"
               />
               <div className="grid grid-cols-4 gap-1.5 mt-2">
                 {[
@@ -269,7 +270,7 @@ export function RightInspector({
                     className={`py-1 text-[11px] font-mono-tabular rounded border transition-colors cursor-pointer ${
                       scene.duration === preset.val
                         ? 'bg-amber-500/15 border-amber-500 text-amber-300'
-                        : 'bg-[#162036] border-slate-800 text-slate-300 hover:border-slate-600'
+                        : 'bg-[#161F33] border-white/[0.06] text-slate-300 hover:border-white/[0.2]'
                     }`}
                   >
                     {preset.label}
@@ -278,7 +279,7 @@ export function RightInspector({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-800 space-y-3">
+            <div className="pt-4 border-t border-white/[0.08] space-y-3">
               <div>
                 <label
                   htmlFor="scene-speaker-select"
@@ -299,7 +300,7 @@ export function RightInspector({
                         : {}),
                     });
                   }}
-                  className="w-full px-2.5 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                  className="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
                 >
                   <option value="">Narrator (No Lip-Sync)</option>
                   {scene.characters.map((c) => (
@@ -323,7 +324,7 @@ export function RightInspector({
                   value={scene.dialogue}
                   onChange={(e) => onUpdateScene({ dialogue: e.target.value })}
                   placeholder="Write what the character says in this scene..."
-                  className="w-full px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-amber-500 resize-none"
+                  className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-amber-500 resize-none"
                 />
                 {needsMoreTime && (
                   <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
@@ -342,60 +343,38 @@ export function RightInspector({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label
-                    htmlFor="scene-subtitle-mode"
-                    className="block text-[11px] font-medium text-slate-400 mb-1"
-                  >
-                    Text Display
-                  </label>
-                  <select
-                    id="scene-subtitle-mode"
-                    value={scene.subtitleMode}
-                    onChange={(e) =>
-                      onUpdateScene({ subtitleMode: e.target.value as SubtitleMode })
-                    }
-                    className="w-full px-2 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
-                  >
-                    <option value="bubble">Bubble</option>
-                    <option value="subtitle">Subtitle</option>
-                    <option value="both">Both</option>
-                    <option value="none">Hidden</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="scene-voice-style"
-                    className="block text-[11px] font-medium text-slate-400 mb-1"
-                  >
-                    Cartoon Voice
-                  </label>
-                  <select
-                    id="scene-voice-style"
-                    value={scene.voiceStyle}
-                    onChange={(e) =>
-                      onUpdateScene({ voiceStyle: e.target.value as VoiceStyle })
-                    }
-                    className="w-full px-2 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
-                  >
-                    <option value="boy">Kid Boy</option>
-                    <option value="girl">Kid Girl</option>
-                    <option value="funny">Funny High</option>
-                    <option value="deep">Deep Hero</option>
-                    <option value="robot">Robot</option>
-                    <option value="none">Silent</option>
-                  </select>
-                </div>
+              <div>
+                <label
+                  htmlFor="scene-voice-style"
+                  className="block text-[11px] font-medium text-slate-400 mb-1"
+                >
+                  Cartoon Voice
+                </label>
+                <select
+                  id="scene-voice-style"
+                  value={scene.voiceStyle}
+                  onChange={(e) =>
+                    onUpdateScene({ voiceStyle: e.target.value as VoiceStyle })
+                  }
+                  className="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
+                >
+                  <option value="boy">Kid Boy</option>
+                  <option value="girl">Kid Girl</option>
+                  <option value="woman">Woman (Saas / Dadi / Bahu)</option>
+                  <option value="man">Man (Sasur / Papa / Host)</option>
+                  <option value="funny">Funny High</option>
+                  <option value="deep">Deep Elder / Hero</option>
+                  <option value="robot">Robot</option>
+                  <option value="none">Silent</option>
+                </select>
               </div>
 
-              {/* Unified Scene Voice Switcher: AI Character Voice OR Customer's Own Voiceover */}
-              <div className="rounded-lg bg-[#0B1120] border border-slate-800 p-2.5 space-y-2.5">
+              {/* Clean Voice Source Section (Flat Single Elevation, No Nested Cards) */}
+              <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
                 <div
                   role="tablist"
                   aria-label="Scene voice source"
-                  className="grid grid-cols-2 gap-1 p-0.5 bg-[#11192B] rounded-md border border-slate-800"
+                  className="grid grid-cols-2 gap-1 p-0.5 bg-[#090D16] rounded-md border border-white/[0.06]"
                 >
                   <button
                     type="button"
@@ -403,9 +382,9 @@ export function RightInspector({
                     data-testid="voice-mode-ai"
                     aria-selected={voiceMode === 'ai'}
                     onClick={() => setVoiceMode('ai')}
-                    className={`py-1 px-2 text-[11px] font-semibold rounded transition-colors cursor-pointer ${
+                    className={`py-1.5 px-2 text-[11px] font-semibold rounded transition-colors cursor-pointer ${
                       voiceMode === 'ai'
-                        ? 'bg-slate-800 text-amber-400'
+                        ? 'bg-[#1A243A] text-amber-400'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
@@ -417,9 +396,9 @@ export function RightInspector({
                     data-testid="voice-mode-custom"
                     aria-selected={voiceMode === 'custom'}
                     onClick={() => setVoiceMode('custom')}
-                    className={`py-1 px-2 text-[11px] font-semibold rounded transition-colors cursor-pointer ${
+                    className={`py-1.5 px-2 text-[11px] font-semibold rounded transition-colors cursor-pointer ${
                       voiceMode === 'custom'
-                        ? 'bg-slate-800 text-amber-400'
+                        ? 'bg-[#1A243A] text-amber-400'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
@@ -449,7 +428,7 @@ export function RightInspector({
                         data-testid="generate-voice-btn"
                         disabled={!canGenerateVoice || isGeneratingVoice}
                         onClick={() => onGenerateSceneVoice(aiVoiceReady || customVoiceAttached)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
                       >
                         {isGeneratingVoice ? (
                           <>
@@ -473,7 +452,7 @@ export function RightInspector({
                           onClick={onPlaySceneVoice}
                           aria-label="Play character voice"
                           title="Play character voice"
-                          className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-amber-400 transition-colors cursor-pointer"
+                          className="p-2 rounded-lg bg-[#161F33] hover:bg-[#1D2942] border border-white/[0.08] text-amber-400 transition-colors cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -485,7 +464,7 @@ export function RightInspector({
                           onClick={onClearSceneVoice}
                           aria-label="Clear scene voice"
                           title="Clear scene voice"
-                          className="p-1.5 rounded-md bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+                          className="p-2 rounded-lg bg-[#161F33] hover:bg-rose-500/20 border border-white/[0.08] text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -505,7 +484,7 @@ export function RightInspector({
                         type="button"
                         data-testid="record-voiceover-btn"
                         onClick={handleToggleMicRecord}
-                        className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                           isRecording
                             ? 'bg-rose-600 hover:bg-rose-500 text-white'
                             : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
@@ -536,14 +515,14 @@ export function RightInspector({
                         type="button"
                         data-testid="upload-voiceover-btn"
                         onClick={() => audioUploadRef.current?.click()}
-                        className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold transition-colors cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg bg-[#161F33] hover:bg-[#1D2942] border border-white/[0.08] text-slate-100 text-xs font-semibold transition-colors cursor-pointer"
                       >
                         <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Upload Audio</span>
                       </button>
                     </div>
 
-                    <p className="text-[10px] text-slate-400 leading-snug">
+                    <p className="text-[11px] text-slate-400 leading-snug">
                       Auto-fits scene length so your voiceover never cuts off.
                     </p>
 
@@ -554,7 +533,7 @@ export function RightInspector({
                     )}
 
                     {customVoiceAttached && scene.audio?.dataUrl && (
-                      <div className="p-2 rounded-md bg-[#11192B] border border-slate-800 space-y-1.5">
+                      <div className="pt-2 border-t border-white/[0.08] space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-[11px]">
                           <span className="text-emerald-400 font-medium truncate">
                             {scene.audio.fileName || 'My Voiceover'}
@@ -579,51 +558,75 @@ export function RightInspector({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-800 grid grid-cols-2 gap-2">
+            <div className="pt-4 border-t border-white/[0.08] space-y-3">
               <div>
                 <label
-                  htmlFor="scene-camera-select"
+                  htmlFor="scene-subtitle-mode"
                   className="block text-[11px] font-medium text-slate-400 mb-1"
                 >
-                  Camera Motion
+                  Text Display
                 </label>
                 <select
-                  id="scene-camera-select"
-                  value={scene.cameraMotion}
+                  id="scene-subtitle-mode"
+                  value={scene.subtitleMode}
                   onChange={(e) =>
-                    onUpdateScene({ cameraMotion: e.target.value as CameraMotion })
+                    onUpdateScene({ subtitleMode: e.target.value as SubtitleMode })
                   }
-                  className="w-full px-2 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                  className="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
                 >
-                  <option value="static">Static</option>
-                  <option value="zoom-in">Slow Zoom In</option>
-                  <option value="zoom-out">Slow Zoom Out</option>
-                  <option value="pan-right">Pan Right</option>
-                  <option value="pan-left">Pan Left</option>
-                  <option value="focus-speaker">Focus Speaker</option>
+                  <option value="bubble">Speech Bubble</option>
+                  <option value="subtitle">Bottom Subtitle</option>
+                  <option value="both">Bubble & Subtitle</option>
+                  <option value="none">Hidden</option>
                 </select>
               </div>
 
-              <div>
-                <label
-                  htmlFor="scene-transition-select"
-                  className="block text-[11px] font-medium text-slate-400 mb-1"
-                >
-                  Transition In
-                </label>
-                <select
-                  id="scene-transition-select"
-                  value={scene.transition}
-                  onChange={(e) =>
-                    onUpdateScene({ transition: e.target.value as SceneTransition })
-                  }
-                  className="w-full px-2 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
-                >
-                  <option value="cut">Cut</option>
-                  <option value="fade">Crossfade</option>
-                  <option value="slide">Slide</option>
-                  <option value="iris">Cartoon Iris</option>
-                </select>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label
+                    htmlFor="scene-camera-select"
+                    className="block text-[11px] font-medium text-slate-400 mb-1"
+                  >
+                    Camera Motion
+                  </label>
+                  <select
+                    id="scene-camera-select"
+                    value={scene.cameraMotion}
+                    onChange={(e) =>
+                      onUpdateScene({ cameraMotion: e.target.value as CameraMotion })
+                    }
+                    className="w-full px-2 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
+                  >
+                    <option value="static">Static</option>
+                    <option value="zoom-in">Slow Zoom In</option>
+                    <option value="zoom-out">Slow Zoom Out</option>
+                    <option value="pan-right">Pan Right</option>
+                    <option value="pan-left">Pan Left</option>
+                    <option value="focus-speaker">Focus Speaker</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="scene-transition-select"
+                    className="block text-[11px] font-medium text-slate-400 mb-1"
+                  >
+                    Transition In
+                  </label>
+                  <select
+                    id="scene-transition-select"
+                    value={scene.transition}
+                    onChange={(e) =>
+                      onUpdateScene({ transition: e.target.value as SceneTransition })
+                    }
+                    className="w-full px-2 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
+                  >
+                    <option value="cut">Cut</option>
+                    <option value="fade">Crossfade</option>
+                    <option value="slide">Slide</option>
+                    <option value="iris">Cartoon Iris</option>
+                  </select>
+                </div>
               </div>
             </div>
           </>
@@ -652,7 +655,7 @@ export function RightInspector({
                   onChange={(e) =>
                     onUpdateCharacter(selectedCharacter.id, { name: e.target.value })
                   }
-                  className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                 />
                 <button
                   type="button"
@@ -666,7 +669,7 @@ export function RightInspector({
                   className={`p-2 rounded-lg border transition-colors cursor-pointer ${
                     selectedCharacter.flipX
                       ? 'bg-amber-500/15 border-amber-500 text-amber-400'
-                      : 'bg-[#0B1120] border-slate-700 text-slate-300 hover:text-white'
+                      : 'bg-[#090D16] border-white/[0.1] text-slate-300 hover:text-white'
                   }`}
                 >
                   <FlipHorizontal2 className="w-4 h-4" aria-hidden="true" />
@@ -690,7 +693,7 @@ export function RightInspector({
                       pose: e.target.value as CharacterPose,
                     })
                   }
-                  className="w-full px-2.5 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                  className="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
                 >
                   {POSE_OPTIONS.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -715,7 +718,7 @@ export function RightInspector({
                       expression: e.target.value as CharacterExpression,
                     })
                   }
-                  className="w-full px-2.5 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                  className="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
                 >
                   {EXPRESSION_OPTIONS.map((ex) => (
                     <option key={ex.id} value={ex.id}>
@@ -741,7 +744,7 @@ export function RightInspector({
                     accessory: e.target.value as CharacterAccessory,
                   })
                 }
-                className="w-full px-2.5 py-2 rounded-lg bg-[#0B1120] border border-slate-700 text-xs text-slate-100"
+                className="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-white/[0.1] text-xs text-slate-100"
               >
                 {ACCESSORY_OPTIONS.map((acc) => (
                   <option key={acc.id} value={acc.id}>
@@ -752,7 +755,7 @@ export function RightInspector({
             </div>
 
             {/* Color Swatches */}
-            <div className="pt-3 border-t border-slate-800 space-y-3">
+            <div className="pt-4 border-t border-white/[0.08] space-y-3">
               <div>
                 <span className="block text-[11px] font-medium text-slate-400 mb-1.5">
                   Outfit Color
@@ -769,7 +772,7 @@ export function RightInspector({
                       className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
                         selectedCharacter.outfitColor === hex
                           ? 'border-amber-400 scale-110'
-                          : 'border-slate-900'
+                          : 'border-[#090D16]'
                       }`}
                       style={{ backgroundColor: hex }}
                     />
@@ -793,7 +796,7 @@ export function RightInspector({
                       className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
                         selectedCharacter.hairColor === hex
                           ? 'border-amber-400 scale-110'
-                          : 'border-slate-900'
+                          : 'border-[#090D16]'
                       }`}
                       style={{ backgroundColor: hex }}
                     />
@@ -817,7 +820,7 @@ export function RightInspector({
                       className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
                         selectedCharacter.skinColor === hex
                           ? 'border-amber-400 scale-110'
-                          : 'border-slate-900'
+                          : 'border-[#090D16]'
                       }`}
                       style={{ backgroundColor: hex }}
                     />
@@ -827,7 +830,7 @@ export function RightInspector({
             </div>
 
             {/* Position, Scale & Walk Path */}
-            <div className="pt-3 border-t border-slate-800 space-y-3">
+            <div className="pt-4 border-t border-white/[0.08] space-y-3">
               <div>
                 <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
                   <label htmlFor="char-scale-slider">Size Scale</label>
